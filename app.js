@@ -3,6 +3,7 @@
   const MAX_W = 72;
   const STORAGE_KEY = 'hc_state_v1';
   let uid = 20;
+  let viewingJobId = null;
 
   const S = {
     defaultRolls: [
@@ -22,7 +23,6 @@
     checked: {},
     shop: '',
     themePreset: 'dark',
-
     activeView: 'optimizer',
     activeJobId: null,
     jobs: [],
@@ -112,22 +112,87 @@
     } catch (_) { }
   }
 
-  function createSavedJob(name, client = '', notes = '') {
-    const now = Date.now();
-    let paneCount = 0, areaSqIn = 0;
-    const filmSet = new Set();
-    S.wins.forEach(w => {
-      paneCount += w.qty;
-      areaSqIn += (w.w + S.bleed) * (w.h + S.bleed) * w.qty;
-      filmSet.add((w.film || 'Standard Film').trim() || 'Standard Film');
+  function computeJobSummary() {
+    const filmOrder = getFilmOrder();
+    let paneCount = 0, netSqIn = 0, totalPullIn = 0, totalFilmSqIn = 0;
+    const filmBreakdown = [];
+
+    filmOrder.forEach(fName => {
+      const rows = S.wins.filter(w => ((w.film || 'Standard Film').trim() || 'Standard Film') === fName);
+      const panes = [];
+      rows.forEach(w => {
+        const ew = Math.round((w.w + S.bleed) * 100) / 100, eh = Math.round((w.h + S.bleed) * 100) / 100;
+        paneCount += w.qty;
+        netSqIn += ew * eh * w.qty;
+        for (let i = 0; i < w.qty; i++) panes.push({ id: `${w.id}-${i}`, film: fName, room: w.room || 'Window', w: ew, h: eh, area: ew * eh });
+      });
+
+      const activeRolls = getRollsForFilm(fName).filter(r => r.on).map(r => r.w);
+      let rollLabel = activeRolls.length ? activeRolls.map(w => `${w}"`).join(', ') : 'None';
+      let pullFt = 0, filmSqFt = 0, wastePct = 0;
+
+      if (activeRolls.length && panes.length) {
+        const singlePlans = activeRolls.map(rw => {
+          const r = solveRoll(rw, panes);
+          if (!r.ok) return { id: `single-${rw}`, rws: [rw], label: `${rw}" Roll`, ok: false };
+          return { id: `single-${rw}`, rws: [rw], label: `${rw}" Roll`, ok: true, lw: aggAllocs([r.lw]), fs: r.fs ? aggAllocs([r.fs]) : null };
+        });
+        const bestSingleSq = singlePlans.filter(p => p.ok).reduce((m, p) => Math.min(m, p.lw.filmSqIn), Infinity);
+        const multiPlans = findMultiPlans(activeRolls, panes).filter(mp => !isFinite(bestSingleSq) || mp.lw.filmSqIn < bestSingleSq - 36);
+        const plans = [...multiPlans, ...singlePlans].sort((a, b) => {
+          if (a.ok !== b.ok) return a.ok ? -1 : 1;
+          if (!a.ok && !b.ok) return b.rws[0] - a.rws[0];
+          const wd = a.lw.wastePct - b.lw.wastePct;
+          if (Math.abs(wd) > 0.25) return wd;
+          return a.rws.length - b.rws.length;
+        });
+        const cur = plans.find(p => p.id === S.selByFilm[fName]) || plans[0];
+        if (cur && cur.ok) {
+          const strat = (S.stratByFilm[fName] === 'fs' && cur.fs) ? 'fs' : 'lw';
+          const agg = strat === 'fs' ? cur.fs : cur.lw;
+          rollLabel = cur.label;
+          pullFt = Number(agg.ft.toFixed(1));
+          filmSqFt = Number(agg.filmSf.toFixed(1));
+          wastePct = Number(agg.wastePct.toFixed(1));
+          totalPullIn += agg.pullIn;
+          totalFilmSqIn += agg.filmSqIn;
+        }
+      }
+
+      const fNetSqFt = Number((panes.reduce((s, p) => s + p.area, 0) / 144).toFixed(1));
+      filmBreakdown.push({
+        film: fName,
+        panes: panes.length,
+        netSqFt: fNetSqFt,
+        rollPlan: rollLabel,
+        pullFt,
+        filmSqFt,
+        wastePct
+      });
     });
+
+    const overallWaste = totalFilmSqIn > 0 ? Math.max(0, ((totalFilmSqIn - netSqIn) / totalFilmSqIn) * 100) : 0;
     return {
-      id: 'job_' + now,
+      filmTypes: filmOrder,
+      paneCount,
+      netSqFt: Number((netSqIn / 144).toFixed(1)),
+      estimatedPullFt: Number((totalPullIn / 12).toFixed(1)),
+      totalFilmSqFt: Number((totalFilmSqIn / 144).toFixed(1)),
+      wastePct: Number(overallWaste.toFixed(1)),
+      filmBreakdown
+    };
+  }
+
+  function createSavedJob(name, location = '', status = 'in_progress', notes = '', existingId = null) {
+    const now = Date.now();
+    const prev = existingId ? S.jobs.find(j => j.id === existingId) : null;
+    return {
+      id: existingId || ('job_' + now),
       userId: null,
       name: (name || '').trim() || 'Untitled Job',
-      client: (client || '').trim(),
-      status: 'in_progress',
-      createdAt: now,
+      location: (location || '').trim(),
+      status: ['draft', 'in_progress', 'completed'].includes(status) ? status : 'in_progress',
+      createdAt: prev ? prev.createdAt : now,
       updatedAt: now,
       notes: (notes || '').trim(),
       bleed: S.bleed,
@@ -138,11 +203,7 @@
       selByFilm: { ...S.selByFilm },
       stratByFilm: { ...S.stratByFilm },
       checked: { ...S.checked },
-      summary: {
-        filmTypes: [...filmSet],
-        paneCount,
-        netSqFt: Number((areaSqIn / 144).toFixed(1))
-      }
+      summary: computeJobSummary()
     };
   }
 
@@ -190,6 +251,229 @@
       S.rollsByFilm[key] = S.defaultRolls.map(r => ({ ...r }));
     }
     return S.rollsByFilm[key];
+  }
+
+  /* View Navigation & Jobs Page */
+  function setView(view) {
+    S.activeView = view === 'jobs' ? 'jobs' : 'optimizer';
+    $('view-optimizer').classList.toggle('hidden', S.activeView !== 'optimizer');
+    $('view-jobs').classList.toggle('hidden', S.activeView !== 'jobs');
+    document.querySelectorAll('[data-view]').forEach(btn => {
+      btn.classList.toggle('act', btn.dataset.view === S.activeView);
+    });
+    if (S.activeView === 'jobs') renderJobsPage();
+  }
+
+  function syncActiveJobBadge() {
+    const cntEl = $('jobs-badge');
+    if (cntEl) cntEl.textContent = S.jobs.length;
+    const pill = $('active-job-pill');
+    if (!pill) return;
+    const activeJob = S.activeJobId ? S.jobs.find(j => j.id === S.activeJobId) : null;
+    if (activeJob) {
+      pill.textContent = `Editing: ${activeJob.name}`;
+      pill.classList.remove('hidden');
+    } else {
+      pill.classList.add('hidden');
+    }
+  }
+
+  function openSaveDrawer() {
+    if (!S.wins.length) return toast('Add at least one window measurement before saving');
+    const box = $('save-box');
+    box.classList.remove('hidden');
+    const existing = S.activeJobId ? S.jobs.find(j => j.id === S.activeJobId) : null;
+    $('save-box-ttl').textContent = existing ? `Update Saved Job: ${existing.name}` : 'Save Current Cut List to Jobs';
+    $('job-name-in').value = existing ? existing.name : '';
+    $('job-loc-in').value = existing ? (existing.location || '') : '';
+    $('job-status-in').value = existing ? (existing.status || 'in_progress') : 'in_progress';
+    $('job-notes-in').value = existing ? (existing.notes || '') : '';
+    $('btn-save-new').classList.toggle('hidden', !existing);
+    $('job-name-in').focus();
+  }
+
+  function commitSaveJob(asNewCopy = false) {
+    if (!S.wins.length) return toast('Add measurements first');
+    const name = $('job-name-in').value.trim();
+    if (!name) return toast('Enter a job name');
+    const loc = $('job-loc-in').value.trim();
+    const status = $('job-status-in').value;
+    const notes = $('job-notes-in').value.trim();
+    const targetId = (!asNewCopy && S.activeJobId) ? S.activeJobId : null;
+    const job = createSavedJob(name, loc, status, notes, targetId);
+
+    if (targetId) {
+      const idx = S.jobs.findIndex(j => j.id === targetId);
+      if (idx !== -1) S.jobs[idx] = job;
+      else S.jobs.unshift(job);
+    } else {
+      S.jobs.unshift(job);
+    }
+    S.activeJobId = job.id;
+    $('save-box').classList.add('hidden');
+    saveState();
+    syncActiveJobBadge();
+    toast(targetId ? `Updated "${job.name}"` : `Saved "${job.name}"`);
+  }
+
+  function loadJobIntoOptimizer(jobId) {
+    const job = S.jobs.find(j => j.id === jobId);
+    if (!job) return;
+    S.wins = JSON.parse(JSON.stringify(job.wins || []));
+    S.rollsByFilm = JSON.parse(JSON.stringify(job.rollsByFilm || {}));
+    S.selByFilm = { ...(job.selByFilm || {}) };
+    S.stratByFilm = { ...(job.stratByFilm || {}) };
+    S.checked = { ...(job.checked || {}) };
+    S.bleed = job.bleed === 1 ? 1 : 0;
+    S.trim = Number(job.trim) || 4;
+    S.tail = Number(job.tail) || 4;
+    S.activeFilm = getFilmOrder()[0] || '';
+    S.activeJobId = job.id;
+
+    const maxId = S.wins.reduce((m, w) => Math.max(m, Number(w.id) || 0), 19);
+    uid = Math.max(uid, maxId + 1);
+
+    syncTrim();
+    syncTail();
+    setBleed(S.bleed, false);
+    renderWins();
+    renderAll();
+    syncActiveJobBadge();
+    closeJobModal();
+    setView('optimizer');
+    toast(`Loaded "${job.name}"`);
+  }
+
+  function formatDateShort(ts) {
+    if (!ts) return '';
+    try {
+      return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    } catch (_) { return ''; }
+  }
+
+  function statusLabel(st) {
+    if (st === 'completed') return 'Completed';
+    if (st === 'draft') return 'Draft';
+    return 'In Progress';
+  }
+
+  function renderJobsPage() {
+    syncActiveJobBadge();
+    const listEl = $('jobs-list');
+    const q = ($('jobs-search').value || '').trim().toLowerCase();
+    const stFilter = $('jobs-status-filter').value;
+
+    const filtered = S.jobs.filter(j => {
+      if (stFilter !== 'all' && j.status !== stFilter) return false;
+      if (!q) return true;
+      const hay = [j.name, j.location, j.notes, ...(j.summary?.filmTypes || [])].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (!S.jobs.length) {
+      listEl.innerHTML = `<div style="text-align:center;padding:24px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs yet. Build a cut list in <strong>Cut Optimizer</strong> and tap <strong>💾 Save Job</strong> to store it here.</div>`;
+      return;
+    }
+    if (!filtered.length) {
+      listEl.innerHTML = `<div style="text-align:center;padding:20px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs match your current search or filter.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(j => {
+      const sum = j.summary || {};
+      const films = (sum.filmTypes || []).map(f => `<span class="f-chip mono">${esc(f)}</span>`).join('');
+      const locLine = j.location ? `📍 ${esc(j.location)}` : 'No location entered';
+      const pullText = sum.estimatedPullFt ? `${sum.estimatedPullFt} ft pull` : `${sum.netSqFt || 0} sq ft glass`;
+      return `
+      <div class="job-card" data-open-job="${esc(j.id)}">
+        <div class="job-top">
+          <div>
+            <div class="job-name">${esc(j.name)}</div>
+            <div class="job-loc">${locLine} • Updated ${formatDateShort(j.updatedAt)}</div>
+          </div>
+          <span class="st-badge st-${esc(j.status || 'in_progress')} mono">${statusLabel(j.status)}</span>
+        </div>
+        <div class="film-chips">${films || '<span class="f-chip mono">Standard Film</span>'}</div>
+        <div class="job-stats mono">
+          <span>Panes: <strong style="color:var(--txt)">${sum.paneCount || 0}</strong></span>
+          <span>Net Glass: <strong style="color:var(--cy2)">${sum.netSqFt || 0} sq ft</strong></span>
+          <span>Est. Film: <strong style="color:var(--amb2)">${pullText}</strong></span>
+          <span style="color:var(--em2);font-weight:800">View Cut Sheet →</span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function openJobModal(jobId) {
+    const job = S.jobs.find(j => j.id === jobId);
+    if (!job) return;
+    viewingJobId = job.id;
+    const sum = job.summary || {};
+    $('jm-title').textContent = job.name;
+    $('jm-meta').textContent = `${statusLabel(job.status)} • ${job.location || 'No location'} • Updated ${formatDateShort(job.updatedAt)}`;
+
+    const breakdown = sum.filmBreakdown || [];
+    const breakdownHtml = breakdown.length ? `
+    <div class="cs-group">
+      <div class="sec-ttl mono" style="margin-bottom:2px">Film &amp; Roll Usage Summary</div>
+      <table class="cs-tbl mono">
+        <thead><tr><th>Film Type</th><th>Roll Plan</th><th>Panes</th><th>Glass</th><th>Pull / Film</th></tr></thead>
+        <tbody>
+          ${breakdown.map(b => `
+            <tr>
+              <td style="font-weight:700;color:var(--pur2)">${esc(b.film)}</td>
+              <td>${esc(b.rollPlan)}</td>
+              <td>${b.panes}</td>
+              <td>${b.netSqFt} sf</td>
+              <td>${b.pullFt ? `${b.pullFt} ft (${b.filmSqFt} sf)` : '—'}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : '';
+
+    const groupedWins = new Map();
+    (job.wins || []).forEach(w => {
+      const fn = (w.film || 'Standard Film').trim() || 'Standard Film';
+      if (!groupedWins.has(fn)) groupedWins.set(fn, []);
+      groupedWins.get(fn).push(w);
+    });
+
+    const cutSheetHtml = [...groupedWins.entries()].map(([fn, rows]) => `
+    <div class="cs-group">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="film-bdg mono">${esc(fn)}</span>
+        <span class="mono" style="font-size:11px;color:var(--mut)">${rows.reduce((s, r) => s + r.qty, 0)} pane(s)</span>
+      </div>
+      <table class="cs-tbl">
+        <thead><tr><th>Room / Label</th><th class="mono">Qty</th><th class="mono">Width"</th><th class="mono">Height"</th><th class="mono">Sq Ft</th></tr></thead>
+        <tbody>
+          ${rows.map(r => {
+      const sf = (((r.w + (job.bleed || 0)) * (r.h + (job.bleed || 0)) * r.qty) / 144).toFixed(1);
+      return `<tr><td><strong>${esc(r.room || 'Window')}</strong></td><td class="mono">${r.qty}</td><td class="mono">${r.w}"</td><td class="mono">${r.h}"</td><td class="mono">${sf}</td></tr>`;
+    }).join('')}
+        </tbody>
+      </table>
+    </div>`).join('');
+
+    $('jm-body').innerHTML = `
+    <div class="kpi-grid mono" style="margin-top:0">
+      <div class="kpi"><span style="font-size:9px;color:var(--dim)">PANES</span><strong style="font-size:14px">${sum.paneCount || 0}</strong></div>
+      <div class="kpi"><span style="font-size:9px;color:var(--dim)">NET GLASS</span><strong style="font-size:14px;color:var(--cy2)">${sum.netSqFt || 0} sf</strong></div>
+      <div class="kpi"><span style="font-size:9px;color:var(--dim)">EST. PULL</span><strong style="font-size:14px;color:var(--amb2)">${sum.estimatedPullFt || 0} ft</strong></div>
+      <div class="kpi"><span style="font-size:9px;color:var(--dim)">EST. WASTE</span><strong style="font-size:14px;color:var(--em2)">${sum.wastePct ?? 0}%</strong></div>
+    </div>
+    ${job.notes ? `<div style="padding:9px 11px;border-radius:10px;background:var(--inner);border:1px solid var(--bdr);font-size:12px"><strong>Job Notes:</strong> ${esc(job.notes)}</div>` : ''}
+    <div class="mono" style="font-size:11px;color:var(--mut)">Settings: +${job.bleed || 0}" margin • ${job.trim || 4}" max side-trim • ${job.tail || 4}" max tail</div>
+    ${breakdownHtml}
+    ${cutSheetHtml}
+  `;
+
+    $('job-modal').classList.remove('hidden');
+  }
+
+  function closeJobModal() {
+    viewingJobId = null;
+    $('job-modal').classList.add('hidden');
   }
 
   /* Theme & Optional Shop Name */
@@ -390,10 +674,11 @@
     }
     if (!out.length) return toast('No "W x H" measurements detected');
     S.wins = replace ? out : [...S.wins, ...out];
-    if (replace) S.activeFilm = out[0].film;
+    if (replace) { S.activeFilm = out[0].film; S.activeJobId = null; }
     $('paste-txt').value = '';
     $('paste-box').classList.add('hidden');
     S.checked = {};
+    syncActiveJobBadge();
     renderWins(); renderAll();
     toast(`Imported ${out.length} measurement(s)`);
   }
@@ -656,6 +941,7 @@
     const rollsSec = $('rolls-sec');
     if (rollsSec) rollsSec.classList.toggle('hidden', !S.wins.length);
     renderRolls();
+    syncActiveJobBadge();
     saveState();
 
     const resEl = $('results');
@@ -1001,6 +1287,71 @@
     applyThemePreset(S.themePreset || 'dark', false);
     renderShop();
 
+    document.querySelectorAll('[data-view]').forEach(btn => {
+      btn.onclick = () => setView(btn.dataset.view);
+    });
+
+    $('btn-save-tog').onclick = () => {
+      if (!$('save-box').classList.contains('hidden')) {
+        $('save-box').classList.add('hidden');
+        return;
+      }
+      $('paste-box').classList.add('hidden');
+      openSaveDrawer();
+    };
+    $('btn-save-x').onclick = () => $('save-box').classList.add('hidden');
+    $('btn-save-confirm').onclick = () => commitSaveJob(false);
+    $('btn-save-new').onclick = () => commitSaveJob(true);
+
+    $('btn-new-job').onclick = () => {
+      S.wins = [];
+      S.activeFilm = '';
+      S.activeJobId = null;
+      S.selByFilm = {};
+      S.stratByFilm = {};
+      S.checked = {};
+      renderWins();
+      renderAll();
+      setView('optimizer');
+      toast('Started new blank job');
+    };
+
+    $('jobs-search').oninput = () => renderJobsPage();
+    $('jobs-status-filter').onchange = () => renderJobsPage();
+    $('jobs-list').onclick = e => {
+      const card = e.target.closest('[data-open-job]');
+      if (card) openJobModal(card.dataset.openJob);
+    };
+
+    $('btn-jm-close').onclick = () => closeJobModal();
+    $('job-modal').onclick = e => { if (e.target === $('job-modal')) closeJobModal(); };
+    $('btn-jm-load').onclick = () => { if (viewingJobId) loadJobIntoOptimizer(viewingJobId); };
+    $('btn-jm-dup').onclick = () => {
+      const src = S.jobs.find(j => j.id === viewingJobId);
+      if (!src) return;
+      const copy = JSON.parse(JSON.stringify(src));
+      copy.id = 'job_' + Date.now();
+      copy.name = `${src.name} (Copy)`;
+      copy.createdAt = Date.now();
+      copy.updatedAt = Date.now();
+      S.jobs.unshift(copy);
+      saveState();
+      renderJobsPage();
+      closeJobModal();
+      toast(`Duplicated "${src.name}"`);
+    };
+    $('btn-jm-del').onclick = () => {
+      if (!viewingJobId) return;
+      const idx = S.jobs.findIndex(j => j.id === viewingJobId);
+      if (idx === -1) return;
+      const removed = S.jobs.splice(idx, 1)[0];
+      if (S.activeJobId === removed.id) S.activeJobId = null;
+      saveState();
+      closeJobModal();
+      renderJobsPage();
+      toast(`Deleted "${removed.name}"`);
+    };
+
     $('btn-theme').onclick = () => {
       const isLight = document.body.classList.contains('light') || S.themePreset === 'high-contrast';
       const nx = isLight ? 'dark' : 'light';
@@ -1044,8 +1395,10 @@
         'White Frost': [{ w: 72, on: true, cust: false }, { w: 60, on: true, cust: false }, { w: 48, on: false, cust: false }, { w: 36, on: true, cust: false }]
       };
       S.activeFilm = 'Blackout';
+      S.activeJobId = null;
       S.bleed = 0; S.trim = 4; S.tail = 4; S.selByFilm = {}; S.stratByFilm = {}; S.checked = {};
       syncTrim(); syncTail(); setBleed(0, false); renderWins(); renderAll();
+      setView('optimizer');
       toast('Demo queue loaded');
     };
 
@@ -1099,12 +1452,20 @@
         : `Black film-front\nTransom - (1) 36x27\ndoor (1) 28x70\nTop Sides (2) 30x27\n\nDR 20\nSlider (2) 24x34\n\nFrost\nBath Window (2) 18x24`;
     };
 
-    $('btn-paste-tog').onclick = () => { $('paste-box').classList.toggle('hidden'); if (!$('paste-box').classList.contains('hidden')) $('paste-txt').focus(); };
+    $('btn-paste-tog').onclick = () => {
+      $('save-box').classList.add('hidden');
+      $('paste-box').classList.toggle('hidden');
+      if (!$('paste-box').classList.contains('hidden')) $('paste-txt').focus();
+    };
     $('btn-paste-x').onclick = () => $('paste-box').classList.add('hidden');
     $('btn-paste-app').onclick = () => parsePaste(false);
     $('btn-paste-rep').onclick = () => parsePaste(true);
 
-    $('btn-clr-win').onclick = () => { S.wins = []; S.activeFilm = ''; S.selByFilm = {}; S.stratByFilm = {}; S.checked = {}; renderWins(); renderAll(); };
+    $('btn-clr-win').onclick = () => {
+      S.wins = []; S.activeFilm = ''; S.activeJobId = null; S.selByFilm = {}; S.stratByFilm = {}; S.checked = {};
+      $('save-box').classList.add('hidden');
+      renderWins(); renderAll();
+    };
     $('btn-add-win').onclick = () => {
       const last = S.wins[S.wins.length - 1];
       S.wins.push({ id: uid++, film: last ? last.film : 'Ceramic 35', room: last ? last.room : 'Room', qty: 1, w: 24, h: 36 });
@@ -1149,6 +1510,6 @@
       if (ck) { S.checked[ck.dataset.chk] = !S.checked[ck.dataset.chk]; renderAll(); }
     };
 
-    syncTrim(); syncTail(); setBleed(S.bleed, false); renderWins(); renderAll();
+    syncTrim(); syncTail(); setBleed(S.bleed, false); renderWins(); renderAll(); renderJobsPage();
   });
 })();

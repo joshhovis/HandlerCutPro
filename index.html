@@ -42,6 +42,13 @@
         <button type="button" id="btn-demo" class="btn-sec">Demo Job</button>
       </div>
     </div>
+
+    <nav class="nav-bar" aria-label="Primary Views">
+      <button type="button" data-view="optimizer" class="nav-tab act">✂️ Cut Optimizer</button>
+      <button type="button" data-view="jobs" class="nav-tab">📋 Saved Jobs <span id="jobs-badge"
+          class="nav-cnt mono">0</span></button>
+    </nav>
+
     <div id="shop-bar" class="shop-bar hidden">
       <input type="text" id="shop-in" placeholder="Optional shop name (leave blank to hide)" maxlength="40">
       <button type="button" id="btn-shop-save" class="btn-pcy" style="white-space:nowrap">Save</button>
@@ -70,14 +77,41 @@
     </div>
   </header>
 
-  <main>
+  <main id="view-optimizer">
     <!-- 1. WINDOW CUT LIST -->
     <section class="card">
       <div class="sec-hdr">
-        <div class="sec-ttl mono"><span class="dot" style="background:var(--cy)"></span>1. Window Cut List</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="sec-ttl mono"><span class="dot" style="background:var(--cy)"></span>1. Window Cut List</div>
+          <span id="active-job-pill" class="job-pill mono hidden"></span>
+        </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" id="btn-save-tog" class="btn-em">💾 Save Job</button>
           <button type="button" id="btn-paste-tog" class="btn-cy">📋 Quick Paste Note</button>
           <button type="button" id="btn-clr-win" class="btn-del">Clear</button>
+        </div>
+      </div>
+
+      <div id="save-box" class="save-box hidden">
+        <div
+          style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;font-weight:700;color:var(--em2)">
+          <span id="save-box-ttl">Save Current Cut List to Jobs</span>
+          <button type="button" id="btn-save-x" style="background:none;color:var(--mut);font-size:12px">Close ✕</button>
+        </div>
+        <div class="save-grid">
+          <input type="text" id="job-name-in" placeholder="Job Name (e.g. Smith Residence)" maxlength="60">
+          <input type="text" id="job-loc-in" placeholder="Location / Address (e.g. Charlotte, NC)" maxlength="80">
+          <select id="job-status-in">
+            <option value="in_progress">In Progress</option>
+            <option value="completed">Completed</option>
+            <option value="draft">Estimate / Draft</option>
+          </select>
+          <input type="text" id="job-notes-in" placeholder="Optional job notes (ladder, gate code, etc.)"
+            maxlength="140">
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:9px;flex-wrap:wrap">
+          <button type="button" id="btn-save-new" class="btn-sec hidden">Save as New Copy</button>
+          <button type="button" id="btn-save-confirm" class="btn-pem">Save Job</button>
         </div>
       </div>
 
@@ -167,6 +201,50 @@
     <!-- 3. RESULTS -->
     <section id="results" style="display:flex;flex-direction:column;gap:16px"></section>
   </main>
+
+  <!-- JOBS PAGE VIEW -->
+  <main id="view-jobs" class="hidden">
+    <section class="card">
+      <div class="sec-hdr">
+        <div class="sec-ttl mono"><span class="dot" style="background:var(--em)"></span>Saved Jobs &amp; Cut Sheets
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" id="btn-new-job" class="btn-cy">+ New Blank Job</button>
+        </div>
+      </div>
+      <div class="jobs-filter-row">
+        <input type="text" id="jobs-search" placeholder="Search by job name, location, or film type...">
+        <select id="jobs-status-filter" style="max-width:155px">
+          <option value="all">All Statuses</option>
+          <option value="in_progress">In Progress</option>
+          <option value="completed">Completed</option>
+          <option value="draft">Draft</option>
+        </select>
+      </div>
+      <div id="jobs-list" class="jobs-list"></div>
+    </section>
+  </main>
+
+  <!-- JOB CUT SHEET DETAIL MODAL -->
+  <div id="job-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="jm-title">
+    <div class="modal-card">
+      <div class="modal-hdr">
+        <div>
+          <div id="jm-title" style="font-size:17px;font-weight:800"></div>
+          <div id="jm-meta" class="mono" style="font-size:11px;color:var(--mut);margin-top:2px"></div>
+        </div>
+        <button type="button" id="btn-jm-close" class="btn-ico" title="Close Cut Sheet">✕</button>
+      </div>
+      <div id="jm-body" class="modal-body"></div>
+      <div class="modal-ftr">
+        <button type="button" id="btn-jm-del" class="btn-del" style="color:var(--ros)">Delete Job</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" id="btn-jm-dup" class="btn-sec">Duplicate</button>
+          <button type="button" id="btn-jm-load" class="btn-pem">Open in Cut Optimizer</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast">Updated</div>
   <script src="app.js"></script>
