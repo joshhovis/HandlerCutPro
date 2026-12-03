@@ -1,137 +1,175 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
-<meta name="theme-color" content="#0b0f19" id="meta-theme">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="HandlerCut Pro">
-<title>HandlerCut Pro — Film Handler Optimizer</title>
-<link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+  <meta name="theme-color" content="#0b0f19" id="meta-theme">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="HandlerCut Pro">
+  <title>HandlerCut Pro — Film Handler Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
+
 <body>
 
-<header>
-  <div class="hdr-in">
-    <div class="brand">
-      <div class="logo-box" aria-label="HandlerCut Pro Twin-Blade Logo">
-        <svg viewBox="0 0 48 48" width="36" height="36">
-          <rect x="6" y="22" width="36" height="20" rx="3" fill="#0f172a" stroke="#334155" stroke-width="1.2"/>
-          <line x1="18" y1="22" x2="18" y2="42" stroke="#f43f5e" stroke-width="1.4" stroke-dasharray="2.5 2"/>
-          <line x1="31" y1="22" x2="31" y2="42" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="2.5 2"/>
-          <rect x="3" y="11" width="42" height="9" rx="2.5" fill="#475569" stroke="#94a3b8" stroke-width="1"/>
-          <rect x="3" y="9" width="3" height="13" rx="1" fill="#22d3ee"/>
-          <polygon points="15,7 21,7 19.5,24 16.5,24" fill="#f43f5e"/>
-          <polygon points="28,7 34,7 32.5,24 29.5,24" fill="#f59e0b"/>
-        </svg>
-      </div>
-      <div>
-        <div class="title-row">
-          <div class="title">HandlerCut <span>Pro</span></div>
-          <span id="shop-slot"></span>
+  <header>
+    <div class="hdr-in">
+      <div class="brand">
+        <div class="logo-box" aria-label="HandlerCut Pro Twin-Blade Logo">
+          <svg viewBox="0 0 48 48" width="36" height="36">
+            <rect x="6" y="22" width="36" height="20" rx="3" fill="#0f172a" stroke="#334155" stroke-width="1.2" />
+            <line x1="18" y1="22" x2="18" y2="42" stroke="#f43f5e" stroke-width="1.4" stroke-dasharray="2.5 2" />
+            <line x1="31" y1="22" x2="31" y2="42" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="2.5 2" />
+            <rect x="3" y="11" width="42" height="9" rx="2.5" fill="#475569" stroke="#94a3b8" stroke-width="1" />
+            <rect x="3" y="9" width="3" height="13" rx="1" fill="#22d3ee" />
+            <polygon points="15,7 21,7 19.5,24 16.5,24" fill="#f43f5e" />
+            <polygon points="28,7 34,7 32.5,24 29.5,24" fill="#f59e0b" />
+          </svg>
         </div>
-        <div class="sub mono">72" Left-Stop (0") • 2 Blades • Cut Queue</div>
+        <div>
+          <div class="title-row">
+            <div class="title">HandlerCut <span>Pro</span></div>
+            <span id="shop-slot"></span>
+          </div>
+          <div class="sub mono">72" Left-Stop (0") • 2 Blades • Cut Queue</div>
+        </div>
+      </div>
+      <div class="hdr-act">
+        <button type="button" id="btn-palette" class="btn-ico" title="Theme Picker">🎨</button>
+        <button type="button" id="btn-theme" class="btn-ico" title="Toggle Light/Dark Mode">☀️</button>
+        <button type="button" id="btn-demo" class="btn-sec">Demo Job</button>
       </div>
     </div>
-    <div class="hdr-act">
-      <button type="button" id="btn-theme" class="btn-ico" title="Toggle Light/Dark Mode">☀️</button>
-      <button type="button" id="btn-demo" class="btn-sec">Demo Job</button>
+    <div id="shop-bar" class="shop-bar hidden">
+      <input type="text" id="shop-in" placeholder="Optional shop name (leave blank to hide)" maxlength="40">
+      <button type="button" id="btn-shop-save" class="btn-pcy" style="white-space:nowrap">Save</button>
+      <button type="button" id="btn-shop-clr" class="btn-del" style="white-space:nowrap">Clear</button>
     </div>
-  </div>
-  <div id="shop-bar" class="shop-bar hidden">
-    <input type="text" id="shop-in" placeholder="Optional shop name (leave blank to hide)" maxlength="40">
-    <button type="button" id="btn-shop-save" class="btn-pcy" style="white-space:nowrap">Save</button>
-    <button type="button" id="btn-shop-clr" class="btn-del" style="white-space:nowrap">Clear</button>
-  </div>
-</header>
-
-<main>
-  <!-- 1. WINDOW CUT LIST -->
-  <section class="card">
-    <div class="sec-hdr">
-      <div class="sec-ttl mono"><span class="dot" style="background:var(--cy)"></span>1. Window Cut List</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button type="button" id="btn-paste-tog" class="btn-cy">📋 Quick Paste Note</button>
-        <button type="button" id="btn-clr-win" class="btn-del">Clear</button>
+    <div id="theme-bar" class="theme-bar hidden">
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center">
+        <span class="mono" style="font-size:10.5px;font-weight:800;text-transform:uppercase;color:var(--mut)">Theme
+          Presets</span>
+        <button type="button" id="btn-palette-x" class="btn-del" style="padding:2px 6px">Close ✕</button>
+      </div>
+      <div class="theme-grid" id="theme-grid">
+        <button type="button" data-preset="dark" class="th-opt">
+          <div>Slate Dark</div><span>Default shop</span>
+        </button>
+        <button type="button" data-preset="light" class="th-opt">
+          <div>Daylight</div><span>Crisp light mode</span>
+        </button>
+        <button type="button" data-preset="solar" class="th-opt">
+          <div>Amber Shop</div><span>Warm low-glare</span>
+        </button>
+        <button type="button" data-preset="high-contrast" class="th-opt">
+          <div>High Contrast</div><span>Bright sun / glare</span>
+        </button>
       </div>
     </div>
+  </header>
 
-    <div id="paste-box" class="paste-box hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;font-weight:700;color:var(--cy2)">
-        <span>Paste note with headers (Blackout, Ceramic 35, White Frost, DR 20, EV, [Decorative]):</span>
-        <button type="button" id="btn-paste-x" style="background:none;color:var(--mut);font-size:12px">Close ✕</button>
+  <main>
+    <!-- 1. WINDOW CUT LIST -->
+    <section class="card">
+      <div class="sec-hdr">
+        <div class="sec-ttl mono"><span class="dot" style="background:var(--cy)"></span>1. Window Cut List</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" id="btn-paste-tog" class="btn-cy">📋 Quick Paste Note</button>
+          <button type="button" id="btn-clr-win" class="btn-del">Clear</button>
+        </div>
       </div>
-      <div class="preset-strip" id="sample-notes">
-        <button type="button" data-sample="queue" class="pre-chip mono">Load Sample: Blackout + Ceramic 35 + White Frost</button>
-        <button type="button" data-sample="mixed" class="pre-chip mono">Load Sample: Black + DR + Frost</button>
+
+      <div id="paste-box" class="paste-box hidden">
+        <div
+          style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;font-weight:700;color:var(--cy2)">
+          <span>Paste note with headers (Blackout, Ceramic 35, White Frost, DR 20, EV, [Decorative]):</span>
+          <button type="button" id="btn-paste-x" style="background:none;color:var(--mut);font-size:12px">Close
+            ✕</button>
+        </div>
+        <div class="preset-strip" id="sample-notes">
+          <button type="button" data-sample="queue" class="pre-chip mono">Load Sample: Blackout + Ceramic 35 + White
+            Frost</button>
+          <button type="button" data-sample="mixed" class="pre-chip mono">Load Sample: Black + DR + Frost</button>
+        </div>
+        <textarea id="paste-txt" class="mono" rows="6"
+          placeholder="Blackout&#10;(2) 12x20&#10;(4) 10x18&#10;Ceramic 35&#10;(4) 18x36&#10;(2) 18x70&#10;White Frost&#10;(2) 30x56"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+          <button type="button" id="btn-paste-app" class="btn-sec">Append</button>
+          <button type="button" id="btn-paste-rep" class="btn-pcy">Replace Cut List</button>
+        </div>
       </div>
-      <textarea id="paste-txt" class="mono" rows="6" placeholder="Blackout&#10;(2) 12x20&#10;(4) 10x18&#10;Ceramic 35&#10;(4) 18x36&#10;(2) 18x70&#10;White Frost&#10;(2) 30x56"></textarea>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
-        <button type="button" id="btn-paste-app" class="btn-sec">Append</button>
-        <button type="button" id="btn-paste-rep" class="btn-pcy">Replace Cut List</button>
+
+      <datalist id="film-presets">
+        <option value="Ceramic 35"></option>
+        <option value="Blackout"></option>
+        <option value="White Frost"></option>
+        <option value="Dual Reflective (DR)"></option>
+        <option value="Evening View (EV)"></option>
+        <option value="Frost"></option>
+        <option value="Security"></option>
+      </datalist>
+
+      <div class="w-hdr mono">
+        <div>Film Type</div>
+        <div>Room / Label</div>
+        <div>Qty</div>
+        <div>Width"</div>
+        <div>Height"</div>
+        <div></div>
       </div>
-    </div>
+      <div id="w-list" class="w-list"></div>
 
-    <datalist id="film-presets">
-      <option value="Ceramic 35"></option>
-      <option value="Blackout"></option>
-      <option value="White Frost"></option>
-      <option value="Dual Reflective (DR)"></option>
-      <option value="Evening View (EV)"></option>
-      <option value="Frost"></option>
-      <option value="Security"></option>
-    </datalist>
-
-    <div class="w-hdr mono"><div>Film Type</div><div>Room / Label</div><div>Qty</div><div>Width"</div><div>Height"</div><div></div></div>
-    <div id="w-list" class="w-list"></div>
-
-    <div class="act-row">
-      <button type="button" id="btn-add-win" class="btn-add">+ Add Window Measurement</button>
-      <button type="button" id="btn-add-grp" class="btn-add-grp">+ Add Film Group</button>
-    </div>
-    <div id="in-sum" class="sum-ft mono"></div>
-  </section>
-
-  <!-- 2. ROLLS ON HAND -->
-  <section id="rolls-sec" class="card hidden">
-    <div class="sec-hdr">
-      <div id="rolls-title" class="sec-ttl mono"><span class="dot" style="background:var(--amb)"></span>2. Rolls On Hand</div>
-    </div>
-    <div class="ctrl-bar">
-      <div class="pill-grp">
-        <span class="pill-lbl">Extra Margin:</span>
-        <button type="button" id="b-0" class="pill mono on-amb">+0"</button>
-        <button type="button" id="b-1" class="pill mono">+1"</button>
+      <div class="act-row">
+        <button type="button" id="btn-add-win" class="btn-add">+ Add Window Measurement</button>
+        <button type="button" id="btn-add-grp" class="btn-add-grp">+ Add Film Group</button>
       </div>
-      <div class="pill-grp">
-        <span class="pill-lbl">Max Side-Trim:</span>
-        <button type="button" data-trim="2" class="pill mono">2"</button>
-        <button type="button" data-trim="3" class="pill mono">3"</button>
-        <button type="button" data-trim="4" class="pill mono on-cy">4"</button>
-        <button type="button" data-trim="6" class="pill mono">6"</button>
-      </div>
-      <div class="pill-grp">
-        <span class="pill-lbl">Max Tail:</span>
-        <button type="button" data-tail="2" class="pill mono">2"</button>
-        <button type="button" data-tail="3" class="pill mono">3"</button>
-        <button type="button" data-tail="4" class="pill mono on-amb">4"</button>
-        <button type="button" data-tail="6" class="pill mono">6"</button>
-        <button type="button" data-tail="8" class="pill mono">8"</button>
-      </div>
-    </div>
-    <div id="roll-grid" class="roll-grid"></div>
-    <div class="cust-row">
-      <input type="number" id="cust-roll" placeholder="Custom roll width (e.g. 54)" min="10" max="72" step="0.5">
-      <button type="button" id="btn-add-roll" class="btn-sec" style="white-space:nowrap;color:var(--amb2)">+ Add Roll</button>
-    </div>
-  </section>
+      <div id="in-sum" class="sum-ft mono"></div>
+    </section>
 
-  <!-- 3. RESULTS -->
-  <section id="results" style="display:flex;flex-direction:column;gap:16px"></section>
-</main>
+    <!-- 2. ROLLS ON HAND -->
+    <section id="rolls-sec" class="card hidden">
+      <div class="sec-hdr">
+        <div id="rolls-title" class="sec-ttl mono"><span class="dot" style="background:var(--amb)"></span>2. Rolls On
+          Hand</div>
+      </div>
+      <div class="ctrl-bar">
+        <div class="pill-grp">
+          <span class="pill-lbl">Extra Margin:</span>
+          <button type="button" id="b-0" class="pill mono on-amb">+0"</button>
+          <button type="button" id="b-1" class="pill mono">+1"</button>
+        </div>
+        <div class="pill-grp">
+          <span class="pill-lbl">Max Side-Trim:</span>
+          <button type="button" data-trim="2" class="pill mono">2"</button>
+          <button type="button" data-trim="3" class="pill mono">3"</button>
+          <button type="button" data-trim="4" class="pill mono on-cy">4"</button>
+          <button type="button" data-trim="6" class="pill mono">6"</button>
+        </div>
+        <div class="pill-grp">
+          <span class="pill-lbl">Max Tail:</span>
+          <button type="button" data-tail="2" class="pill mono">2"</button>
+          <button type="button" data-tail="3" class="pill mono">3"</button>
+          <button type="button" data-tail="4" class="pill mono on-amb">4"</button>
+          <button type="button" data-tail="6" class="pill mono">6"</button>
+          <button type="button" data-tail="8" class="pill mono">8"</button>
+        </div>
+      </div>
+      <div id="roll-grid" class="roll-grid"></div>
+      <div class="cust-row">
+        <input type="number" id="cust-roll" placeholder="Custom roll width (e.g. 54)" min="10" max="72" step="0.5">
+        <button type="button" id="btn-add-roll" class="btn-sec" style="white-space:nowrap;color:var(--amb2)">+ Add
+          Roll</button>
+      </div>
+    </section>
 
-<div id="toast" class="toast">Updated</div>
-<script src="app.js"></script>
+    <!-- 3. RESULTS -->
+    <section id="results" style="display:flex;flex-direction:column;gap:16px"></section>
+  </main>
+
+  <div id="toast" class="toast">Updated</div>
+  <script src="app.js"></script>
 </body>
+
 </html>
