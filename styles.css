@@ -59,7 +59,7 @@ button{font-family:inherit;cursor:pointer;border:none;outline:none;transition:tr
 button:active{transform:scale(.97)}
 input,textarea{background:var(--inner);border:1px solid var(--bdr);border-radius:10px;color:var(--txt);font-family:inherit;font-size:13.5px;padding:8px 10px;width:100%}
 input:focus,textarea:focus{outline:none;border-color:var(--amb)}
-input[type=number]{font-family:ui-monospace,monospace;font-weight:700;text-align:center;-moz-appearance:textfield}
+input[type=number]{font-family:ui-monospace,monospace;font-weight:700;text-align:center;appearance:textfield;-moz-appearance:textfield}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none}
 .hidden{display:none!important}
 

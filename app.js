@@ -21,7 +21,13 @@
     stratByFilm: {},
     checked: {},
     shop: '',
-    themePreset: 'dark'
+    themePreset: 'dark',
+
+    activeView: 'optimizer',
+    activeJobId: null,
+    jobs: [],
+    inventory: [],
+    drops: []
   };
 
   const $ = id => document.getElementById(id);
@@ -55,6 +61,10 @@
         checked: S.checked,
         shop: S.shop,
         themePreset: S.themePreset,
+        activeJobId: S.activeJobId,
+        jobs: S.jobs,
+        inventory: S.inventory,
+        drops: S.drops,
         uid
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -93,9 +103,69 @@
       if (data.checked && typeof data.checked === 'object') S.checked = data.checked;
       S.shop = typeof data.shop === 'string' ? data.shop : legacyShop;
       S.themePreset = typeof data.themePreset === 'string' ? data.themePreset : legacyTheme;
+      S.activeJobId = typeof data.activeJobId === 'string' ? data.activeJobId : null;
+      if (Array.isArray(data.jobs)) S.jobs = data.jobs;
+      if (Array.isArray(data.inventory)) S.inventory = data.inventory;
+      if (Array.isArray(data.drops)) S.drops = data.drops;
       const maxId = S.wins.reduce((m, w) => Math.max(m, w.id), 19);
       uid = Math.max(uid, Number(data.uid) || 20, maxId + 1);
     } catch (_) { }
+  }
+
+  function createSavedJob(name, client = '', notes = '') {
+    const now = Date.now();
+    let paneCount = 0, areaSqIn = 0;
+    const filmSet = new Set();
+    S.wins.forEach(w => {
+      paneCount += w.qty;
+      areaSqIn += (w.w + S.bleed) * (w.h + S.bleed) * w.qty;
+      filmSet.add((w.film || 'Standard Film').trim() || 'Standard Film');
+    });
+    return {
+      id: 'job_' + now,
+      userId: null,
+      name: (name || '').trim() || 'Untitled Job',
+      client: (client || '').trim(),
+      status: 'in_progress',
+      createdAt: now,
+      updatedAt: now,
+      notes: (notes || '').trim(),
+      bleed: S.bleed,
+      trim: S.trim,
+      tail: S.tail,
+      wins: JSON.parse(JSON.stringify(S.wins)),
+      rollsByFilm: JSON.parse(JSON.stringify(S.rollsByFilm)),
+      selByFilm: { ...S.selByFilm },
+      stratByFilm: { ...S.stratByFilm },
+      checked: { ...S.checked },
+      summary: {
+        filmTypes: [...filmSet],
+        paneCount,
+        netSqFt: Number((areaSqIn / 144).toFixed(1))
+      }
+    };
+  }
+
+  function createInventoryRoll({ film, series = '', width, boxLot = '', startFt = 100, remainingFt = null, location = 'Shop Rack' }) {
+    const now = Date.now();
+    const start = Math.max(1, parseFloat(startFt) || 100);
+    const rem = remainingFt === null ? start : Math.max(0, parseFloat(remainingFt) || 0);
+    return {
+      id: 'inv_' + now + '_' + Math.floor(Math.random() * 1000),
+      userId: null,
+      film: (film || 'Standard Film').trim() || 'Standard Film',
+      series: (series || '').trim(),
+      width: Math.max(1, parseFloat(width) || 60),
+      boxLot: (boxLot || '').trim(),
+      startFt: start,
+      remainingFt: rem,
+      tareWeightLb: null,
+      grossWeightLb: null,
+      location,
+      active: rem > 0,
+      updatedAt: now,
+      logs: []
+    };
   }
 
   function getFilmOrder() {
