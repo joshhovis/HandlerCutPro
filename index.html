@@ -215,6 +215,19 @@
           <button type="button" id="btn-new-job" class="btn-cy">+ New Blank Job</button>
         </div>
       </div>
+      <div class="jobs-toolbar">
+        <div class="pill-grp">
+          <button type="button" id="btn-jobs-cal" class="pill mono on-cy">📅 Calendar</button>
+          <button type="button" id="btn-jobs-list" class="pill mono">☰ List</button>
+        </div>
+        <select id="jobs-sort" style="max-width:175px">
+          <option value="date_desc">Sort: Newest First</option>
+          <option value="date_asc">Sort: Oldest First</option>
+          <option value="name_asc">Sort: Name (A–Z)</option>
+          <option value="sqft_desc">Sort: Most Glass (sq ft)</option>
+          <option value="status">Sort: Status</option>
+        </select>
+      </div>
       <div class="jobs-filter-row">
         <input type="text" id="jobs-search" placeholder="Search by job name, location, or film type...">
         <select id="jobs-status-filter" style="max-width:155px">
@@ -224,7 +237,8 @@
           <option value="draft">Draft</option>
         </select>
       </div>
-      <div id="jobs-list" class="jobs-list"></div>
+      <div id="jobs-cal-wrap" class="jobs-cal-wrap"></div>
+      <div id="jobs-list" class="jobs-list hidden"></div>
     </section>
   </main>
 

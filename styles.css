@@ -1394,6 +1394,133 @@ main {
 }
 
 /* Jobs Page Cards & Cut Sheet Modal */
+.jobs-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap
+}
+
+.cal-box {
+  background: var(--inner);
+  border: 1.5px solid var(--bdr2);
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 10px
+}
+
+.cal-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px
+}
+
+.cal-title {
+  font-size: 14px;
+  font-weight: 800
+}
+
+.cal-dow {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--dim);
+  margin-bottom: 6px;
+  text-transform: uppercase
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px
+}
+
+.cal-cell {
+  min-height: 68px;
+  background: var(--card);
+  border: 1.5px solid var(--bdr);
+  border-radius: 10px;
+  padding: 5px;
+  text-align: left;
+  color: var(--txt);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: stretch
+}
+
+.cal-cell.empty {
+  background: transparent;
+  border-color: transparent;
+  cursor: default
+}
+
+.cal-cell.has-jobs {
+  border-color: var(--cy)
+}
+
+.cal-cell.today .cal-num {
+  color: var(--amb2)
+}
+
+.cal-cell.sel {
+  border-color: var(--amb);
+  background: var(--elev)
+}
+
+.cal-num {
+  font-size: 11px;
+  font-weight: 800
+}
+
+.cal-events {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden
+}
+
+.cal-mini {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--cy-bg);
+  color: var(--cy2)
+}
+
+.cal-mini.st-in_progress {
+  background: var(--amb-bg);
+  color: var(--amb2)
+}
+
+.cal-mini.st-completed {
+  background: var(--em-bg);
+  color: var(--em2)
+}
+
+.cal-more {
+  font-size: 9px;
+  color: var(--mut)
+}
+
+.cal-day-panel {
+  background: var(--inner);
+  border: 1px solid var(--bdr);
+  border-radius: 13px;
+  padding: 12px
+}
+
 .jobs-filter-row {
   display: flex;
   gap: 8px;

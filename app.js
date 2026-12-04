@@ -512,7 +512,7 @@
     </div>
 
     <div class="cs-group">
-      <div class="sec-ttl mono">Manual Remaining Length &amp; Location Override</div>
+      <div class="sec-ttl mono">Manual Roll Details &amp; Location Override</div>
       <div class="save-grid">
         <div>
           <span class="m-lbl mono" style="text-align:left">Set Exact Remaining (ft)</span>
@@ -526,6 +526,10 @@
             <option value="Handler" ${r.location === 'Handler' ? 'selected' : ''}>On Film Handler</option>
             <option value="Job Site" ${r.location === 'Job Site' ? 'selected' : ''}>Job Site</option>
           </select>
+        </div>
+        <div>
+          <span class="m-lbl mono" style="text-align:left">Date Added / Received</span>
+          <input type="date" id="im-set-date" value="${esc(r.receivedDate || '')}">
         </div>
       </div>
       <div style="display:flex;justify-content:flex-end">
@@ -552,6 +556,9 @@
       if (isNaN(newRem) || newRem < 0) return toast('Enter valid remaining feet');
       const diff = round2(newRem - r.remainingFt);
       r.location = $('im-set-loc').value;
+      if ($('im-set-date') && $('im-set-date').value) {
+        r.receivedDate = $('im-set-date').value;
+      }
       if (Math.abs(diff) > 0.001) {
         adjustRollFootage(r.id, diff, 'Manual Adjustment', `Adjusted remaining to ${round2(newRem)} ft`);
       } else {
@@ -652,11 +659,23 @@
     return 'In Progress';
   }
 
-  function renderJobsPage() {
-    syncNavBadges();
-    const listEl = $('jobs-list');
+  let jobsMode = 'calendar';
+  let calYear = new Date().getFullYear();
+  let calMonth = new Date().getMonth();
+  let selectedCalDayKey = null;
+
+  function toDayKey(ts) {
+    const d = new Date(ts || Date.now());
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function getFilteredSortedJobs() {
     const q = ($('jobs-search').value || '').trim().toLowerCase();
     const stFilter = $('jobs-status-filter').value;
+    const sortMode = $('jobs-sort') ? $('jobs-sort').value : 'date_desc';
 
     const filtered = S.jobs.filter(j => {
       if (stFilter !== 'all' && j.status !== stFilter) return false;
@@ -665,38 +684,155 @@
       return hay.includes(q);
     });
 
+    return [...filtered].sort((a, b) => {
+      if (sortMode === 'date_asc') return (a.updatedAt || 0) - (b.updatedAt || 0);
+      if (sortMode === 'name_asc') return String(a.name || '').localeCompare(String(b.name || ''));
+      if (sortMode === 'sqft_desc') return (b.summary?.netSqFt || 0) - (a.summary?.netSqFt || 0);
+      if (sortMode === 'status') return String(a.status || '').localeCompare(String(b.status || ''));
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+  }
+
+  function renderJobCardHtml(j) {
+    const sum = j.summary || {};
+    const films = (sum.filmTypes || []).map(f => `<span class="f-chip mono">${esc(f)}</span>`).join('');
+    const locLine = j.location ? `📍 ${esc(j.location)}` : 'No location entered';
+    const pullText = sum.estimatedPullFt ? `${sum.estimatedPullFt} ft pull` : `${sum.netSqFt || 0} sq ft glass`;
+    return `
+    <div class="job-card" data-open-job="${esc(j.id)}">
+      <div class="job-top">
+        <div>
+          <div class="job-name">${esc(j.name)}</div>
+          <div class="job-loc">${locLine} • ${formatDateShort(j.updatedAt)}</div>
+        </div>
+        <span class="st-badge st-${esc(j.status || 'in_progress')} mono">${statusLabel(j.status)}</span>
+      </div>
+      <div class="film-chips">${films || '<span class="f-chip mono">Standard Film</span>'}</div>
+      <div class="job-stats mono">
+        <span>Panes: <strong style="color:var(--txt)">${sum.paneCount || 0}</strong></span>
+        <span>Net Glass: <strong style="color:var(--cy2)">${sum.netSqFt || 0} sq ft</strong></span>
+        <span>Est. Film: <strong style="color:var(--amb2)">${pullText}</strong></span>
+        <span style="color:var(--em2);font-weight:800">Cut Sheet →</span>
+      </div>
+    </div>`;
+  }
+
+  function renderJobsCalendar(jobs) {
+    const wrap = $('jobs-cal-wrap');
+    if (!wrap) return;
+    const byDay = new Map();
+    jobs.forEach(j => {
+      const dk = toDayKey(j.updatedAt || j.createdAt);
+      if (!byDay.has(dk)) byDay.set(dk, []);
+      byDay.get(dk).push(j);
+    });
+
+    const firstDay = new Date(calYear, calMonth, 1);
+    const startDow = firstDay.getDay();
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    const monthLabel = firstDay.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const todayKey = toDayKey(Date.now());
+
+    if (!selectedCalDayKey) {
+      selectedCalDayKey = byDay.has(todayKey) ? todayKey : (jobs.length ? toDayKey(jobs[0].updatedAt || jobs[0].createdAt) : todayKey);
+    }
+
+    let cells = '';
+    for (let i = 0; i < startDow; i++) {
+      cells += `<div class="cal-cell empty"></div>`;
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dk = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const dayJobs = byDay.get(dk) || [];
+      const isSel = dk === selectedCalDayKey;
+      const isTod = dk === todayKey;
+      const dots = dayJobs.slice(0, 3).map(jj => `<div class="cal-mini st-${esc(jj.status || 'in_progress')}">${esc(jj.name)}</div>`).join('');
+      const more = dayJobs.length > 3 ? `<div class="cal-more mono">+${dayJobs.length - 3} more</div>` : '';
+      cells += `
+      <button type="button" data-cal-day="${dk}" class="cal-cell ${dayJobs.length ? 'has-jobs' : ''} ${isSel ? 'sel' : ''} ${isTod ? 'today' : ''}">
+        <span class="cal-num mono">${d}</span>
+        <div class="cal-events">${dots}${more}</div>
+      </button>`;
+    }
+
+    const selJobs = byDay.get(selectedCalDayKey) || [];
+    const selDetailHtml = `
+    <div class="cal-day-panel">
+      <div class="sec-hdr" style="margin-bottom:8px">
+        <div class="sec-ttl mono">Jobs on ${esc(selectedCalDayKey)} (${selJobs.length})</div>
+      </div>
+      ${selJobs.length
+        ? `<div class="jobs-list">${selJobs.map(renderJobCardHtml).join('')}</div>`
+        : `<div style="text-align:center;padding:14px;border-radius:10px;background:var(--card);border:1px solid var(--bdr);color:var(--dim);font-size:12.5px">No jobs on this date. Tap a highlighted date or switch to <strong>☰ List</strong> to see all jobs.</div>`}
+    </div>`;
+
+    wrap.innerHTML = `
+    <div class="cal-box">
+      <div class="cal-hdr">
+        <button type="button" id="btn-cal-prev" class="btn-sec">← Prev</button>
+        <div class="cal-title mono">${esc(monthLabel)}</div>
+        <button type="button" id="btn-cal-next" class="btn-sec">Next →</button>
+      </div>
+      <div class="cal-dow mono">
+        <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+      </div>
+      <div class="cal-grid">${cells}</div>
+    </div>
+    ${selDetailHtml}
+  `;
+
+    $('btn-cal-prev').onclick = () => {
+      calMonth--;
+      if (calMonth < 0) { calMonth = 11; calYear--; }
+      renderJobsPage();
+    };
+    $('btn-cal-next').onclick = () => {
+      calMonth++;
+      if (calMonth > 11) { calMonth = 0; calYear++; }
+      renderJobsPage();
+    };
+    wrap.querySelectorAll('[data-cal-day]').forEach(btn => {
+      btn.onclick = () => {
+        selectedCalDayKey = btn.dataset.calDay;
+        renderJobsPage();
+      };
+    });
+    wrap.onclick = e => {
+      const card = e.target.closest('[data-open-job]');
+      if (card) openJobModal(card.dataset.openJob);
+    };
+  }
+
+  function renderJobsPage() {
+    syncNavBadges();
+    const listEl = $('jobs-list');
+    const calWrap = $('jobs-cal-wrap');
+    const isCal = jobsMode === 'calendar';
+
+    if ($('btn-jobs-cal')) $('btn-jobs-cal').className = 'pill mono' + (isCal ? ' on-cy' : '');
+    if ($('btn-jobs-list')) $('btn-jobs-list').className = 'pill mono' + (!isCal ? ' on-cy' : '');
+    if (calWrap) calWrap.classList.toggle('hidden', !isCal);
+    if (listEl) listEl.classList.toggle('hidden', isCal);
+
     if (!S.jobs.length) {
-      listEl.innerHTML = `<div style="text-align:center;padding:24px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs yet. Build a cut list in <strong>Optimizer</strong> and tap <strong>💾 Save Job</strong> to store it here.</div>`;
+      const emptyMsg = `<div style="text-align:center;padding:24px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs yet. Build a cut list in <strong>Optimizer</strong> and tap <strong>💾 Save Job</strong> to store it here.</div>`;
+      if (calWrap) calWrap.innerHTML = emptyMsg;
+      if (listEl) listEl.innerHTML = emptyMsg;
       return;
     }
-    if (!filtered.length) {
+
+    const jobs = getFilteredSortedJobs();
+    if (isCal) {
+      renderJobsCalendar(jobs);
+      return;
+    }
+
+    if (!jobs.length) {
       listEl.innerHTML = `<div style="text-align:center;padding:20px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs match your current search or filter.</div>`;
       return;
     }
 
-    listEl.innerHTML = filtered.map(j => {
-      const sum = j.summary || {};
-      const films = (sum.filmTypes || []).map(f => `<span class="f-chip mono">${esc(f)}</span>`).join('');
-      const locLine = j.location ? `📍 ${esc(j.location)}` : 'No location entered';
-      const pullText = sum.estimatedPullFt ? `${sum.estimatedPullFt} ft pull` : `${sum.netSqFt || 0} sq ft glass`;
-      return `
-      <div class="job-card" data-open-job="${esc(j.id)}">
-        <div class="job-top">
-          <div>
-            <div class="job-name">${esc(j.name)}</div>
-            <div class="job-loc">${locLine} • Updated ${formatDateShort(j.updatedAt)}</div>
-          </div>
-          <span class="st-badge st-${esc(j.status || 'in_progress')} mono">${statusLabel(j.status)}</span>
-        </div>
-        <div class="film-chips">${films || '<span class="f-chip mono">Standard Film</span>'}</div>
-        <div class="job-stats mono">
-          <span>Panes: <strong style="color:var(--txt)">${sum.paneCount || 0}</strong></span>
-          <span>Net Glass: <strong style="color:var(--cy2)">${sum.netSqFt || 0} sq ft</strong></span>
-          <span>Est. Film: <strong style="color:var(--amb2)">${pullText}</strong></span>
-          <span style="color:var(--em2);font-weight:800">View Cut Sheet →</span>
-        </div>
-      </div>`;
-    }).join('');
+    listEl.innerHTML = jobs.map(renderJobCardHtml).join('');
   }
 
   function openJobModal(jobId) {
@@ -1777,6 +1913,9 @@
       toast('Started new blank job');
     };
 
+    if ($('btn-jobs-cal')) $('btn-jobs-cal').onclick = () => { jobsMode = 'calendar'; renderJobsPage(); };
+    if ($('btn-jobs-list')) $('btn-jobs-list').onclick = () => { jobsMode = 'list'; renderJobsPage(); };
+    if ($('jobs-sort')) $('jobs-sort').onchange = () => renderJobsPage();
     $('jobs-search').oninput = () => renderJobsPage();
     $('jobs-status-filter').onchange = () => renderJobsPage();
     $('jobs-list').onclick = e => {
