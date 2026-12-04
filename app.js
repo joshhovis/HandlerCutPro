@@ -4,6 +4,8 @@
   const STORAGE_KEY = 'hc_state_v1';
   let uid = 20;
   let viewingJobId = null;
+  let viewingRollId = null;
+  let invLowOnly = false;
 
   const S = {
     defaultRolls: [
@@ -21,6 +23,8 @@
     selByFilm: {},
     stratByFilm: {},
     checked: {},
+    assignedRollByFilm: {},
+    deductedPulls: {},
     shop: '',
     themePreset: 'dark',
     activeView: 'optimizer',
@@ -32,6 +36,8 @@
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const round1 = n => Math.round((Number(n) || 0) * 10) / 10;
+  const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 
   let tTimer = null;
   function toast(msg) {
@@ -39,7 +45,7 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(tTimer);
-    tTimer = setTimeout(() => el.classList.remove('show'), 2100);
+    tTimer = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
   /* =========================================================================
@@ -59,6 +65,8 @@
         selByFilm: S.selByFilm,
         stratByFilm: S.stratByFilm,
         checked: S.checked,
+        assignedRollByFilm: S.assignedRollByFilm,
+        deductedPulls: S.deductedPulls,
         shop: S.shop,
         themePreset: S.themePreset,
         activeJobId: S.activeJobId,
@@ -101,6 +109,8 @@
       if (data.selByFilm && typeof data.selByFilm === 'object') S.selByFilm = data.selByFilm;
       if (data.stratByFilm && typeof data.stratByFilm === 'object') S.stratByFilm = data.stratByFilm;
       if (data.checked && typeof data.checked === 'object') S.checked = data.checked;
+      if (data.assignedRollByFilm && typeof data.assignedRollByFilm === 'object') S.assignedRollByFilm = data.assignedRollByFilm;
+      if (data.deductedPulls && typeof data.deductedPulls === 'object') S.deductedPulls = data.deductedPulls;
       S.shop = typeof data.shop === 'string' ? data.shop : legacyShop;
       S.themePreset = typeof data.themePreset === 'string' ? data.themePreset : legacyTheme;
       S.activeJobId = typeof data.activeJobId === 'string' ? data.activeJobId : null;
@@ -209,24 +219,61 @@
 
   function createInventoryRoll({ film, series = '', width, boxLot = '', startFt = 100, remainingFt = null, location = 'Shop Rack' }) {
     const now = Date.now();
-    const start = Math.max(1, parseFloat(startFt) || 100);
-    const rem = remainingFt === null ? start : Math.max(0, parseFloat(remainingFt) || 0);
+    const start = Math.max(1, round1(parseFloat(startFt) || 100));
+    const rem = remainingFt === null || remainingFt === '' ? start : Math.max(0, round1(parseFloat(remainingFt) || 0));
     return {
       id: 'inv_' + now + '_' + Math.floor(Math.random() * 1000),
       userId: null,
       film: (film || 'Standard Film').trim() || 'Standard Film',
       series: (series || '').trim(),
-      width: Math.max(1, parseFloat(width) || 60),
-      boxLot: (boxLot || '').trim(),
+      width: Math.max(10, Math.min(72, parseFloat(width) || 60)),
+      boxLot: (boxLot || '').trim() || ('ROLL-' + String(now).slice(-4)),
       startFt: start,
       remainingFt: rem,
       tareWeightLb: null,
       grossWeightLb: null,
-      location,
+      location: location || 'Shop Rack',
       active: rem > 0,
       updatedAt: now,
       logs: []
     };
+  }
+
+  function isRollLow(roll) {
+    if (!roll || !roll.startFt) return false;
+    return (roll.remainingFt / roll.startFt) <= 0.20;
+  }
+
+  function adjustRollFootage(rollId, deltaFt, jobLabel = '', note = '', pullKey = null) {
+    const roll = S.inventory.find(r => r.id === rollId);
+    if (!roll) return null;
+    const prevRem = Number(roll.remainingFt) || 0;
+    const nextRem = Math.max(0, round2(prevRem + deltaFt));
+    const actualUsed = round2(prevRem - nextRem);
+    roll.remainingFt = nextRem;
+    roll.active = nextRem > 0;
+    roll.updatedAt = Date.now();
+
+    if (pullKey && deltaFt > 0) {
+      roll.logs = (roll.logs || []).filter(l => l.pullKey !== pullKey);
+    } else if (Math.abs(actualUsed) > 0.001) {
+      const activeJob = S.activeJobId ? S.jobs.find(j => j.id === S.activeJobId) : null;
+      const label = (jobLabel || (activeJob ? `${activeJob.name}${activeJob.location ? ' (' + activeJob.location + ')' : ''}` : '') || 'Cut Queue').trim();
+      roll.logs = roll.logs || [];
+      roll.logs.unshift({
+        id: 'log_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        date: new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+        jobId: activeJob ? activeJob.id : null,
+        jobName: label,
+        cutFt: actualUsed,
+        remainingFt: nextRem,
+        note: (note || '').trim(),
+        pullKey: pullKey || null
+      });
+    }
+    saveState();
+    syncNavBadges();
+    return roll;
   }
 
   function getFilmOrder() {
@@ -253,20 +300,26 @@
     return S.rollsByFilm[key];
   }
 
-  /* View Navigation & Jobs Page */
+  /* =========================================================================
+     VIEW NAVIGATION, JOBS PAGE & INVENTORY PAGE
+     ========================================================================= */
   function setView(view) {
-    S.activeView = view === 'jobs' ? 'jobs' : 'optimizer';
+    S.activeView = ['jobs', 'inventory'].includes(view) ? view : 'optimizer';
     $('view-optimizer').classList.toggle('hidden', S.activeView !== 'optimizer');
     $('view-jobs').classList.toggle('hidden', S.activeView !== 'jobs');
+    $('view-inventory').classList.toggle('hidden', S.activeView !== 'inventory');
     document.querySelectorAll('[data-view]').forEach(btn => {
       btn.classList.toggle('act', btn.dataset.view === S.activeView);
     });
     if (S.activeView === 'jobs') renderJobsPage();
+    if (S.activeView === 'inventory') renderInventoryPage();
   }
 
-  function syncActiveJobBadge() {
-    const cntEl = $('jobs-badge');
-    if (cntEl) cntEl.textContent = S.jobs.length;
+  function syncNavBadges() {
+    const jEl = $('jobs-badge');
+    if (jEl) jEl.textContent = S.jobs.length;
+    const iEl = $('inv-badge');
+    if (iEl) iEl.textContent = S.inventory.length;
     const pill = $('active-job-pill');
     if (!pill) return;
     const activeJob = S.activeJobId ? S.jobs.find(j => j.id === S.activeJobId) : null;
@@ -278,6 +331,227 @@
     }
   }
 
+  /* Inventory Page Rendering & Actions */
+  function renderInventoryPage() {
+    syncNavBadges();
+    const lowRolls = S.inventory.filter(r => r.remainingFt > 0 && isRollLow(r));
+    const banner = $('inv-low-banner');
+    if (lowRolls.length) {
+      banner.innerHTML = `
+      <span>⚠️ <strong>${lowRolls.length} roll${lowRolls.length > 1 ? 's' : ''}</strong> at or below 20% remaining: ${lowRolls.map(r => `${esc(r.film)} ${r.width}" (#${esc(r.boxLot)} — ${r.remainingFt} ft)`).join(', ')}</span>
+      <button type="button" id="btn-banner-low" class="btn-sec" style="padding:5px 9px;font-size:11px">${invLowOnly ? 'Show All Rolls' : 'Filter Low Only'}</button>
+    `;
+      banner.classList.remove('hidden');
+      $('btn-banner-low').onclick = () => { invLowOnly = !invLowOnly; renderInventoryPage(); };
+    } else {
+      banner.classList.add('hidden');
+    }
+
+    $('btn-inv-low-tog').classList.toggle('on', invLowOnly);
+
+    const filmSelect = $('inv-film-filter');
+    const prevFilmFilter = filmSelect.value;
+    const distinctFilms = [...new Set(S.inventory.map(r => r.film))].sort((a, b) => a.localeCompare(b));
+    filmSelect.innerHTML = `<option value="all">All Film Types (${distinctFilms.length})</option>` +
+      distinctFilms.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
+    if (distinctFilms.includes(prevFilmFilter)) filmSelect.value = prevFilmFilter;
+
+    const q = ($('inv-search').value || '').trim().toLowerCase();
+    const fFilter = filmSelect.value;
+    const wFilter = $('inv-width-filter').value;
+
+    const filtered = S.inventory.filter(r => {
+      if (invLowOnly && !isRollLow(r)) return false;
+      if (fFilter !== 'all' && r.film !== fFilter) return false;
+      if (wFilter !== 'all') {
+        if (wFilter === 'other') {
+          if ([72, 60, 48, 36].includes(Number(r.width))) return false;
+        } else if (Number(r.width) !== Number(wFilter)) return false;
+      }
+      if (!q) return true;
+      const hay = [r.film, r.series, r.boxLot, r.location, `${r.width}"`].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    const groupsEl = $('inv-groups');
+    if (!S.inventory.length) {
+      groupsEl.innerHTML = `<div style="text-align:center;padding:24px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No rolls in inventory yet. Tap <strong>+ Add Roll / Box</strong> to log your film rolls and track remaining footage automatically.</div>`;
+      return;
+    }
+    if (!filtered.length) {
+      groupsEl.innerHTML = `<div style="text-align:center;padding:20px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No rolls match your current filter.</div>`;
+      return;
+    }
+
+    const byFilm = new Map();
+    filtered.forEach(r => {
+      const key = r.film || 'Standard Film';
+      if (!byFilm.has(key)) byFilm.set(key, []);
+      byFilm.get(key).push(r);
+    });
+
+    const sortedFilmNames = [...byFilm.keys()].sort((a, b) => a.localeCompare(b));
+    groupsEl.innerHTML = sortedFilmNames.map(filmName => {
+      const rolls = byFilm.get(filmName).sort((a, b) => {
+        if (b.width !== a.width) return b.width - a.width;
+        return b.remainingFt - a.remainingFt;
+      });
+      const totalFt = round1(rolls.reduce((s, r) => s + (Number(r.remainingFt) || 0), 0));
+      const cardsHtml = rolls.map(r => {
+        const pct = r.startFt > 0 ? Math.max(0, Math.min(100, Math.round((r.remainingFt / r.startFt) * 100))) : 0;
+        const low = isRollLow(r);
+        const empty = r.remainingFt <= 0;
+        const barCls = low ? 'low' : (pct <= 45 ? 'mid' : '');
+        const statusBadge = empty
+          ? `<span class="inv-low-bdg mono">Empty (0%)</span>`
+          : (low ? `<span class="inv-low-bdg mono">⚠️ Low (${pct}%)</span>` : `<span class="inv-ok-bdg mono">${pct}% Left</span>`);
+        return `
+        <div class="inv-card ${low ? 'low' : ''} ${empty ? 'empty' : ''}" data-open-roll="${esc(r.id)}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+            <div style="display:flex;align-items:center;gap:7px">
+              <span class="inv-w-pill mono">${r.width}"</span>
+              <div>
+                <div class="mono" style="font-size:12.5px;font-weight:800">#${esc(r.boxLot)}</div>
+                <div style="font-size:11px;color:var(--mut)">${esc(r.location || 'Shop Rack')}${r.series ? ` • ${esc(r.series)}` : ''}</div>
+              </div>
+            </div>
+            ${statusBadge}
+          </div>
+          <div class="prog-track"><div class="prog-fill ${barCls}" style="width:${pct}%"></div></div>
+          <div class="mono" style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut)">
+            <span>Rem: <strong style="color:var(--txt);font-size:13px">${r.remainingFt} ft</strong> / ${r.startFt} ft</span>
+            <span style="color:var(--cy2);font-weight:700">Adjust / Log →</span>
+          </div>
+        </div>`;
+      }).join('');
+
+      return `
+      <div class="inv-film-sec">
+        <div class="inv-film-hdr">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="film-bdg mono">${esc(filmName)}</span>
+            <span class="mono" style="font-size:11px;color:var(--mut)">${rolls.length} roll${rolls.length > 1 ? 's' : ''} • Sorted by width</span>
+          </div>
+          <span class="mono" style="font-size:11.5px;color:var(--em2);font-weight:800">${totalFt} ft total</span>
+        </div>
+        <div class="inv-grid">${cardsHtml}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function openRollModal(rollId) {
+    const r = S.inventory.find(x => x.id === rollId);
+    if (!r) return;
+    viewingRollId = r.id;
+    const pct = r.startFt > 0 ? Math.max(0, Math.min(100, Math.round((r.remainingFt / r.startFt) * 100))) : 0;
+    $('im-title').textContent = `${r.film} — ${r.width}" Roll (#${r.boxLot})`;
+    $('im-meta').textContent = `${r.location || 'Shop Rack'}${r.series ? ' • ' + r.series : ''} • Original: ${r.startFt} ft`;
+
+    const logs = r.logs || [];
+    const logsHtml = logs.length ? `
+    <div class="cs-group">
+      <div class="sec-ttl mono">Job &amp; Cut Usage History (${logs.length})</div>
+      <table class="cs-tbl">
+        <thead><tr><th>Date</th><th>Job / Address</th><th class="mono">Used</th><th class="mono">Left</th></tr></thead>
+        <tbody>
+          ${logs.map(l => `
+            <tr>
+              <td class="mono" style="font-size:11px;color:var(--mut)">${esc(l.date || '')}</td>
+              <td><strong>${esc(l.jobName || 'Cut')}</strong>${l.note ? `<div style="font-size:11px;color:var(--mut)">${esc(l.note)}</div>` : ''}</td>
+              <td class="mono" style="color:${l.cutFt >= 0 ? 'var(--amb2)' : 'var(--em2)'}">${l.cutFt >= 0 ? '-' + l.cutFt : '+' + Math.abs(l.cutFt)} ft</td>
+              <td class="mono"><strong>${l.remainingFt} ft</strong></td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : `<div style="text-align:center;padding:12px;border-radius:10px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:12px">No cuts logged on this roll yet.</div>`;
+
+    $('im-body').innerHTML = `
+    <div class="kpi-grid mono" style="margin-top:0">
+      <div class="kpi"><span style="font-size:9px;color:var(--dim)">WIDTH</span><strong style="font-size:14px">${r.width}"</strong></div>
+      <div class="kpi"><span style="font-size:9px;color:var(--dim)">REMAINING</span><strong style="font-size:14px;color:${isRollLow(r) ? 'var(--ros2)' : 'var(--em2)'}">${r.remainingFt} ft</strong></div>
+      <div class="kpi"><span style="font-size:9px;color:var(--dim)">ORIGINAL</span><strong style="font-size:14px">${r.startFt} ft</strong></div>
+      <div class="kpi"><span style="font-size:9px;color:var(--dim)">LEVEL</span><strong style="font-size:14px;color:${isRollLow(r) ? 'var(--ros2)' : 'var(--cy2)'}">${pct}%</strong></div>
+    </div>
+
+    <div class="cs-group">
+      <div class="sec-ttl mono">Log Cut / Job Usage (Deducts from Roll)</div>
+      <div class="save-grid">
+        <div>
+          <span class="m-lbl mono" style="text-align:left">Length Used (ft)</span>
+          <input type="number" id="im-use-ft" placeholder="e.g. 14.5" min="0.1" max="500" step="0.1">
+        </div>
+        <div>
+          <span class="m-lbl mono" style="text-align:left">Job Name or Address</span>
+          <input type="text" id="im-use-job" placeholder="e.g. 412 Oak St / Smith Job" maxlength="80">
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input type="text" id="im-use-note" placeholder="Optional note (e.g. Hand-cut extra door)" maxlength="100">
+        <button type="button" id="btn-im-log-cut" class="btn-pem" style="white-space:nowrap">Log Cut</button>
+      </div>
+    </div>
+
+    <div class="cs-group">
+      <div class="sec-ttl mono">Manual Remaining Length &amp; Location Override</div>
+      <div class="save-grid">
+        <div>
+          <span class="m-lbl mono" style="text-align:left">Set Exact Remaining (ft)</span>
+          <input type="number" id="im-set-rem" value="${r.remainingFt}" min="0" max="500" step="0.1">
+        </div>
+        <div>
+          <span class="m-lbl mono" style="text-align:left">Storage Location</span>
+          <select id="im-set-loc">
+            <option value="Shop Rack" ${r.location === 'Shop Rack' ? 'selected' : ''}>Shop Rack</option>
+            <option value="Van" ${r.location === 'Van' ? 'selected' : ''}>Van</option>
+            <option value="Handler" ${r.location === 'Handler' ? 'selected' : ''}>On Film Handler</option>
+            <option value="Job Site" ${r.location === 'Job Site' ? 'selected' : ''}>Job Site</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end">
+        <button type="button" id="btn-im-save-override" class="btn-sec">Update Roll</button>
+      </div>
+    </div>
+
+    ${logsHtml}
+  `;
+
+    $('btn-im-log-cut').onclick = () => {
+      const used = parseFloat($('im-use-ft').value);
+      if (isNaN(used) || used <= 0) return toast('Enter footage used (> 0)');
+      const jobTxt = $('im-use-job').value.trim() || 'Manual Job Cut';
+      const noteTxt = $('im-use-note').value.trim();
+      adjustRollFootage(r.id, -used, jobTxt, noteTxt);
+      renderInventoryPage();
+      openRollModal(r.id);
+      toast(`Deducted ${used} ft from #${r.boxLot}`);
+    };
+
+    $('btn-im-save-override').onclick = () => {
+      const newRem = parseFloat($('im-set-rem').value);
+      if (isNaN(newRem) || newRem < 0) return toast('Enter valid remaining feet');
+      const diff = round2(newRem - r.remainingFt);
+      r.location = $('im-set-loc').value;
+      if (Math.abs(diff) > 0.001) {
+        adjustRollFootage(r.id, diff, 'Manual Adjustment', `Adjusted remaining to ${round2(newRem)} ft`);
+      } else {
+        r.updatedAt = Date.now();
+        saveState();
+      }
+      renderInventoryPage();
+      openRollModal(r.id);
+      toast(`Updated #${r.boxLot}`);
+    };
+
+    $('inv-modal').classList.remove('hidden');
+  }
+
+  function closeRollModal() {
+    viewingRollId = null;
+    $('inv-modal').classList.add('hidden');
+  }
+
+  /* Jobs Page & Save Drawer */
   function openSaveDrawer() {
     if (!S.wins.length) return toast('Add at least one window measurement before saving');
     const box = $('save-box');
@@ -312,7 +586,7 @@
     S.activeJobId = job.id;
     $('save-box').classList.add('hidden');
     saveState();
-    syncActiveJobBadge();
+    syncNavBadges();
     toast(targetId ? `Updated "${job.name}"` : `Saved "${job.name}"`);
   }
 
@@ -338,7 +612,7 @@
     setBleed(S.bleed, false);
     renderWins();
     renderAll();
-    syncActiveJobBadge();
+    syncNavBadges();
     closeJobModal();
     setView('optimizer');
     toast(`Loaded "${job.name}"`);
@@ -358,7 +632,7 @@
   }
 
   function renderJobsPage() {
-    syncActiveJobBadge();
+    syncNavBadges();
     const listEl = $('jobs-list');
     const q = ($('jobs-search').value || '').trim().toLowerCase();
     const stFilter = $('jobs-status-filter').value;
@@ -371,7 +645,7 @@
     });
 
     if (!S.jobs.length) {
-      listEl.innerHTML = `<div style="text-align:center;padding:24px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs yet. Build a cut list in <strong>Cut Optimizer</strong> and tap <strong>💾 Save Job</strong> to store it here.</div>`;
+      listEl.innerHTML = `<div style="text-align:center;padding:24px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs yet. Build a cut list in <strong>Optimizer</strong> and tap <strong>💾 Save Job</strong> to store it here.</div>`;
       return;
     }
     if (!filtered.length) {
@@ -523,7 +797,7 @@
     toast(S.shop ? `Shop set: ${S.shop}` : 'Shop name hidden');
   }
 
-  /* Section 2: Rolls & Controls */
+  /* Section 2: Rolls & Inventory Roll Assignment */
   function renderRolls() {
     const curFilm = getCurrentFilm();
     const titleEl = $('rolls-title');
@@ -532,6 +806,53 @@
         ? `<span class="dot" style="background:var(--amb)"></span>2. Rolls On Hand — <span style="color:var(--pur2)">${esc(curFilm)}</span>`
         : `<span class="dot" style="background:var(--amb)"></span>2. Rolls On Hand`;
     }
+
+    const assignBar = $('inv-assign-bar');
+    if (assignBar && curFilm) {
+      const matchingRolls = S.inventory.filter(r => r.film.toLowerCase() === curFilm.toLowerCase() && r.remainingFt > 0);
+      const assignedId = S.assignedRollByFilm[curFilm] || '';
+      const assignedRoll = matchingRolls.find(r => r.id === assignedId) || null;
+      if (assignedId && !assignedRoll) delete S.assignedRollByFilm[curFilm];
+
+      if (matchingRolls.length) {
+        assignBar.innerHTML = `
+        <div class="inv-assign-row">
+          <span class="mono" style="font-size:11px;font-weight:800;color:var(--cy2)">📦 Track Inventory Roll (${esc(curFilm)}):</span>
+          <select id="sel-inv-roll">
+            <option value="">Standard Roll Widths (No Auto-Deduct)</option>
+            ${matchingRolls.map(r => `<option value="${esc(r.id)}" ${r.id === assignedId ? 'selected' : ''}>${r.width}" • #${esc(r.boxLot)} (${r.remainingFt} ft left${isRollLow(r) ? ' — LOW' : ''})</option>`).join('')}
+          </select>
+        </div>
+        ${assignedRoll ? `<div class="mono" style="font-size:11px;color:var(--em2)">✓ Checking off pulls below will automatically deduct footage from <strong>#${esc(assignedRoll.boxLot)}</strong> (${assignedRoll.remainingFt} ft left).</div>` : ''}
+      `;
+        assignBar.classList.remove('hidden');
+        $('sel-inv-roll').onchange = e => {
+          const pickedId = e.target.value;
+          if (!pickedId) {
+            delete S.assignedRollByFilm[curFilm];
+            renderAll();
+            return;
+          }
+          const picked = matchingRolls.find(r => r.id === pickedId);
+          if (picked) {
+            S.assignedRollByFilm[curFilm] = picked.id;
+            const rList = getRollsForFilm(curFilm);
+            rList.forEach(item => { item.on = Number(item.w) === Number(picked.width); });
+            if (!rList.some(item => Number(item.w) === Number(picked.width))) {
+              rList.push({ w: Number(picked.width), on: true, cust: true });
+            }
+            delete S.selByFilm[curFilm];
+            renderAll();
+            toast(`Using #${picked.boxLot} (${picked.width}" • ${picked.remainingFt} ft left)`);
+          }
+        };
+      } else {
+        assignBar.classList.add('hidden');
+      }
+    } else if (assignBar) {
+      assignBar.classList.add('hidden');
+    }
+
     const list = curFilm ? getRollsForFilm(curFilm) : S.defaultRolls;
     const sorted = [...list].sort((a, b) => b.w - a.w);
     $('roll-grid').innerHTML = sorted.map(r => `
@@ -678,7 +999,7 @@
     $('paste-txt').value = '';
     $('paste-box').classList.add('hidden');
     S.checked = {};
-    syncActiveJobBadge();
+    syncNavBadges();
     renderWins(); renderAll();
     toast(`Imported ${out.length} measurement(s)`);
   }
@@ -941,7 +1262,7 @@
     const rollsSec = $('rolls-sec');
     if (rollsSec) rollsSec.classList.toggle('hidden', !S.wins.length);
     renderRolls();
-    syncActiveJobBadge();
+    syncNavBadges();
     saveState();
 
     const resEl = $('results');
@@ -1091,7 +1412,7 @@
       </div>` : '';
 
       const stgs = rp.setups.map((st, si) => {
-        const card = renderStage(`${fName}-${cur.id}`, rp, st, strat);
+        const card = renderStage(fName, `${fName}-${cur.id}`, rp, st, strat);
         if (si === 0) return card;
         const b1 = st.blades.b1 !== null ? `${st.blades.b1}"` : 'Parked';
         const b2 = st.blades.b2 !== null ? `${st.blades.b2}"` : 'Parked';
@@ -1123,7 +1444,7 @@
     };
   }
 
-  function renderStage(scopeKey, rp, st, strat) {
+  function renderStage(fName, scopeKey, rp, st, strat) {
     const { b1, b2 } = st.blades;
     const actCnt = (b1 !== null ? 1 : 0) + (b2 !== null ? 1 : 0);
     const pullsHtml = st.pulls.map((pl, pi) => {
@@ -1150,7 +1471,7 @@
       }).join('');
 
       return `
-      <div class="p-card ${chk ? 'chk' : ''}" data-chk="${esc(key)}">
+      <div class="p-card ${chk ? 'chk' : ''}" data-chk="${esc(key)}" data-chk-film="${esc(fName)}" data-chk-in="${pl.len}" data-chk-pnum="${pi + 1}">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px">
           <div style="display:flex;align-items:center;gap:9px">
             <div class="chk-box">${chk ? '✓' : ''}</div>
@@ -1291,6 +1612,78 @@
       btn.onclick = () => setView(btn.dataset.view);
     });
 
+    /* Inventory Controls */
+    $('btn-inv-add-tog').onclick = () => {
+      $('inv-add-box').classList.toggle('hidden');
+      if (!$('inv-add-box').classList.contains('hidden')) $('inv-film-in').focus();
+    };
+    $('btn-inv-add-x').onclick = () => $('inv-add-box').classList.add('hidden');
+    $('btn-inv-save').onclick = () => {
+      const film = $('inv-film-in').value.trim();
+      const boxLot = $('inv-id-in').value.trim();
+      const width = parseFloat($('inv-width-in').value);
+      const startFt = parseFloat($('inv-start-in').value);
+      const remRaw = $('inv-rem-in').value.trim();
+      const loc = $('inv-loc-in').value;
+      const series = $('inv-series-in').value.trim();
+
+      if (!film) return toast('Enter a shade / film type');
+      if (!boxLot) return toast('Enter a unique roll / box ID');
+      if (S.inventory.some(r => r.boxLot.toLowerCase() === boxLot.toLowerCase())) {
+        return toast(`Roll ID "${boxLot}" already exists`);
+      }
+      if (isNaN(width) || width < 10 || width > 72) return toast('Enter roll width 10"–72"');
+      if (isNaN(startFt) || startFt <= 0) return toast('Enter original length in feet');
+
+      const roll = createInventoryRoll({
+        film,
+        series,
+        width,
+        boxLot,
+        startFt,
+        remainingFt: remRaw === '' ? startFt : parseFloat(remRaw),
+        location: loc
+      });
+      S.inventory.unshift(roll);
+      $('inv-film-in').value = '';
+      $('inv-id-in').value = '';
+      $('inv-rem-in').value = '';
+      $('inv-series-in').value = '';
+      $('inv-add-box').classList.add('hidden');
+      saveState();
+      renderInventoryPage();
+      renderRolls();
+      toast(`Added ${roll.film} ${roll.width}" (#${roll.boxLot})`);
+    };
+
+    $('inv-search').oninput = () => renderInventoryPage();
+    $('inv-film-filter').onchange = () => renderInventoryPage();
+    $('inv-width-filter').onchange = () => renderInventoryPage();
+    $('btn-inv-low-tog').onclick = () => { invLowOnly = !invLowOnly; renderInventoryPage(); };
+    $('inv-groups').onclick = e => {
+      const card = e.target.closest('[data-open-roll]');
+      if (card) openRollModal(card.dataset.openRoll);
+    };
+
+    $('btn-im-close').onclick = () => closeRollModal();
+    $('btn-im-done').onclick = () => closeRollModal();
+    $('inv-modal').onclick = e => { if (e.target === $('inv-modal')) closeRollModal(); };
+    $('btn-im-del').onclick = () => {
+      if (!viewingRollId) return;
+      const idx = S.inventory.findIndex(r => r.id === viewingRollId);
+      if (idx === -1) return;
+      const removed = S.inventory.splice(idx, 1)[0];
+      Object.keys(S.assignedRollByFilm).forEach(k => {
+        if (S.assignedRollByFilm[k] === removed.id) delete S.assignedRollByFilm[k];
+      });
+      saveState();
+      closeRollModal();
+      renderInventoryPage();
+      renderRolls();
+      toast(`Deleted roll #${removed.boxLot}`);
+    };
+
+    /* Jobs Controls */
     $('btn-save-tog').onclick = () => {
       if (!$('save-box').classList.contains('hidden')) {
         $('save-box').classList.add('hidden');
@@ -1310,6 +1703,7 @@
       S.selByFilm = {};
       S.stratByFilm = {};
       S.checked = {};
+      S.deductedPulls = {};
       renderWins();
       renderAll();
       setView('optimizer');
@@ -1352,6 +1746,7 @@
       toast(`Deleted "${removed.name}"`);
     };
 
+    /* Theme & Shop Controls */
     $('btn-theme').onclick = () => {
       const isLight = document.body.classList.contains('light') || S.themePreset === 'high-contrast';
       const nx = isLight ? 'dark' : 'light';
@@ -1396,7 +1791,7 @@
       };
       S.activeFilm = 'Blackout';
       S.activeJobId = null;
-      S.bleed = 0; S.trim = 4; S.tail = 4; S.selByFilm = {}; S.stratByFilm = {}; S.checked = {};
+      S.bleed = 0; S.trim = 4; S.tail = 4; S.selByFilm = {}; S.stratByFilm = {}; S.checked = {}; S.deductedPulls = {};
       syncTrim(); syncTail(); setBleed(0, false); renderWins(); renderAll();
       setView('optimizer');
       toast('Demo queue loaded');
@@ -1405,11 +1800,11 @@
     $('b-0').onclick = () => setBleed(0);
     $('b-1').onclick = () => setBleed(1);
     document.querySelectorAll('[data-trim]').forEach(b => b.onclick = () => {
-      S.trim = +b.dataset.trim; S.selByFilm = {}; S.checked = {}; syncTrim(); renderAll();
+      S.trim = +b.dataset.trim; S.selByFilm = {}; S.checked = {}; S.deductedPulls = {}; syncTrim(); renderAll();
       toast(`Max side-trim: ${S.trim}"`);
     });
     document.querySelectorAll('[data-tail]').forEach(b => b.onclick = () => {
-      S.tail = +b.dataset.tail; S.selByFilm = {}; S.checked = {}; syncTail(); renderAll();
+      S.tail = +b.dataset.tail; S.selByFilm = {}; S.checked = {}; S.deductedPulls = {}; syncTail(); renderAll();
       toast(`Max tail allowance: ${S.tail}"`);
     });
 
@@ -1427,7 +1822,14 @@
       const tg = e.target.closest('[data-tog]');
       if (tg) {
         const r = list.find(x => x.w === +tg.dataset.tog);
-        if (r) { r.on = !r.on; if (curFilm) delete S.selByFilm[curFilm]; renderRolls(); renderAll(); }
+        if (r) {
+          r.on = !r.on;
+          if (curFilm) {
+            delete S.selByFilm[curFilm];
+            delete S.assignedRollByFilm[curFilm];
+          }
+          renderRolls(); renderAll();
+        }
       }
     };
 
@@ -1462,7 +1864,7 @@
     $('btn-paste-rep').onclick = () => parsePaste(true);
 
     $('btn-clr-win').onclick = () => {
-      S.wins = []; S.activeFilm = ''; S.activeJobId = null; S.selByFilm = {}; S.stratByFilm = {}; S.checked = {};
+      S.wins = []; S.activeFilm = ''; S.activeJobId = null; S.selByFilm = {}; S.stratByFilm = {}; S.checked = {}; S.deductedPulls = {};
       $('save-box').classList.add('hidden');
       renderWins(); renderAll();
     };
@@ -1507,9 +1909,35 @@
       const st = e.target.closest('[data-strat]');
       if (st) { const fn = st.dataset.fstrat; if (fn) S.stratByFilm[fn] = st.dataset.strat; renderAll(); return; }
       const ck = e.target.closest('[data-chk]');
-      if (ck) { S.checked[ck.dataset.chk] = !S.checked[ck.dataset.chk]; renderAll(); }
+      if (ck) {
+        const pullKey = ck.dataset.chk;
+        const filmName = ck.dataset.chkFilm || getCurrentFilm();
+        const pullIn = parseFloat(ck.dataset.chkIn) || 0;
+        const pullNum = ck.dataset.chkPnum || '';
+        const nextChecked = !S.checked[pullKey];
+        S.checked[pullKey] = nextChecked;
+
+        const assignedRollId = S.assignedRollByFilm[filmName];
+        if (assignedRollId && pullIn > 0) {
+          const pullFt = round2(pullIn / 12);
+          if (nextChecked && !S.deductedPulls[pullKey]) {
+            const updated = adjustRollFootage(assignedRollId, -pullFt, '', `Pull #${pullNum} (${pullIn}")`, pullKey);
+            if (updated) {
+              S.deductedPulls[pullKey] = { rollId: assignedRollId, ft: pullFt };
+              const lowTag = isRollLow(updated) ? ' • ⚠️ LOW ≤20%' : '';
+              toast(`Deducted ${pullFt} ft → #${updated.boxLot}: ${updated.remainingFt} ft left${lowTag}`);
+            }
+          } else if (!nextChecked && S.deductedPulls[pullKey]) {
+            const prev = S.deductedPulls[pullKey];
+            const restored = adjustRollFootage(prev.rollId, prev.ft, '', '', pullKey);
+            delete S.deductedPulls[pullKey];
+            if (restored) toast(`Restored ${prev.ft} ft → #${restored.boxLot}: ${restored.remainingFt} ft left`);
+          }
+        }
+        renderAll();
+      }
     };
 
-    syncTrim(); syncTail(); setBleed(S.bleed, false); renderWins(); renderAll(); renderJobsPage();
+    syncTrim(); syncTail(); setBleed(S.bleed, false); renderWins(); renderAll(); renderJobsPage(); renderInventoryPage();
   });
 })();

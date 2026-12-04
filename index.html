@@ -44,8 +44,10 @@
     </div>
 
     <nav class="nav-bar" aria-label="Primary Views">
-      <button type="button" data-view="optimizer" class="nav-tab act">✂️ Cut Optimizer</button>
-      <button type="button" data-view="jobs" class="nav-tab">📋 Saved Jobs <span id="jobs-badge"
+      <button type="button" data-view="optimizer" class="nav-tab act">✂️ Optimizer</button>
+      <button type="button" data-view="jobs" class="nav-tab">📋 Jobs <span id="jobs-badge"
+          class="nav-cnt mono">0</span></button>
+      <button type="button" data-view="inventory" class="nav-tab">📦 Inventory <span id="inv-badge"
           class="nav-cnt mono">0</span></button>
     </nav>
 
@@ -168,6 +170,7 @@
         <div id="rolls-title" class="sec-ttl mono"><span class="dot" style="background:var(--amb)"></span>2. Rolls On
           Hand</div>
       </div>
+      <div id="inv-assign-bar" class="inv-assign-bar hidden"></div>
       <div class="ctrl-bar">
         <div class="pill-grp">
           <span class="pill-lbl">Extra Margin:</span>
@@ -225,6 +228,86 @@
     </section>
   </main>
 
+  <!-- INVENTORY PAGE VIEW -->
+  <main id="view-inventory" class="hidden">
+    <section class="card">
+      <div class="sec-hdr">
+        <div class="sec-ttl mono"><span class="dot" style="background:var(--amb)"></span>Roll &amp; Box Inventory</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" id="btn-inv-add-tog" class="btn-pem">+ Add Roll / Box</button>
+        </div>
+      </div>
+
+      <div id="inv-low-banner" class="inv-low-banner hidden"></div>
+
+      <div id="inv-add-box" class="save-box hidden">
+        <div
+          style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;font-weight:700;color:var(--em2)">
+          <span>Add New Roll or Box to Inventory</span>
+          <button type="button" id="btn-inv-add-x" style="background:none;color:var(--mut);font-size:12px">Close
+            ✕</button>
+        </div>
+        <div class="save-grid">
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Shade / Film Type *</span>
+            <input type="text" id="inv-film-in" list="film-presets" placeholder="e.g. Ceramic 35" maxlength="50">
+          </div>
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Unique Roll / Box ID *</span>
+            <input type="text" id="inv-id-in" placeholder="e.g. BOX-104 or LOT-4829A" maxlength="40">
+          </div>
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Roll Width (Inches) *</span>
+            <input type="number" id="inv-width-in" placeholder="60" value="60" min="10" max="72" step="0.5">
+          </div>
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Original Length (ft) *</span>
+            <input type="number" id="inv-start-in" placeholder="100" value="100" min="1" max="500" step="0.5">
+          </div>
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Current Remaining (ft)</span>
+            <input type="number" id="inv-rem-in" placeholder="Leave blank = full roll" min="0" max="500" step="0.1">
+          </div>
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Storage Location</span>
+            <select id="inv-loc-in">
+              <option value="Shop Rack">Shop Rack</option>
+              <option value="Van">Van</option>
+              <option value="Handler">On Film Handler</option>
+              <option value="Job Site">Job Site</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:8px">
+          <span class="m-lbl mono" style="text-align:left">Series / Brand Notes (Optional)</span>
+          <input type="text" id="inv-series-in" placeholder="e.g. XPEL XR Black / Llumar DR25" maxlength="60">
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:9px">
+          <button type="button" id="btn-inv-save" class="btn-pem">Save Roll to Inventory</button>
+        </div>
+      </div>
+
+      <div class="jobs-filter-row">
+        <input type="text" id="inv-search" placeholder="Search by shade, box ID, or location...">
+        <select id="inv-film-filter" style="max-width:165px">
+          <option value="all">All Film Types</option>
+        </select>
+        <select id="inv-width-filter" style="max-width:130px">
+          <option value="all">All Sizes</option>
+          <option value="72">72" Rolls</option>
+          <option value="60">60" Rolls</option>
+          <option value="48">48" Rolls</option>
+          <option value="36">36" Rolls</option>
+          <option value="other">Other Sizes</option>
+        </select>
+        <button type="button" id="btn-inv-low-tog" class="btn-sec" style="white-space:nowrap">⚠️ Low Stock
+          (≤20%)</button>
+      </div>
+
+      <div id="inv-groups" class="inv-groups"></div>
+    </section>
+  </main>
+
   <!-- JOB CUT SHEET DETAIL MODAL -->
   <div id="job-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="jm-title">
     <div class="modal-card">
@@ -242,6 +325,24 @@
           <button type="button" id="btn-jm-dup" class="btn-sec">Duplicate</button>
           <button type="button" id="btn-jm-load" class="btn-pem">Open in Cut Optimizer</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- INVENTORY ROLL DETAIL & LOG MODAL -->
+  <div id="inv-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="im-title">
+    <div class="modal-card">
+      <div class="modal-hdr">
+        <div>
+          <div id="im-title" style="font-size:17px;font-weight:800"></div>
+          <div id="im-meta" class="mono" style="font-size:11px;color:var(--mut);margin-top:2px"></div>
+        </div>
+        <button type="button" id="btn-im-close" class="btn-ico" title="Close Roll Details">✕</button>
+      </div>
+      <div id="im-body" class="modal-body"></div>
+      <div class="modal-ftr">
+        <button type="button" id="btn-im-del" class="btn-del" style="color:var(--ros)">Delete Roll</button>
+        <button type="button" id="btn-im-done" class="btn-sec">Done</button>
       </div>
     </div>
   </div>

@@ -21,6 +21,7 @@
   --pur2: #c084fc;
   --pur-bg: rgba(168, 85, 247, .16);
   --ros: #f43f5e;
+  --ros2: #fb7185;
   --ros-bg: rgba(244, 63, 94, .15);
   --hdr: rgba(11, 15, 25, .94);
   --shd: 0 8px 22px rgba(0, 0, 0, .35);
@@ -63,6 +64,7 @@ body.light {
   --pur2: #6b21a8;
   --pur-bg: rgba(126, 34, 206, .12);
   --ros: #dc2626;
+  --ros2: #b91c1c;
   --ros-bg: rgba(220, 38, 38, .12);
   --hdr: rgba(255, 255, 255, .94);
   --shd: 0 6px 18px rgba(15, 23, 42, .08);
@@ -101,7 +103,28 @@ body[data-theme="solar"] {
   --cy: #eab308;
   --cy2: #fde047;
   --cy-bg: rgba(234, 179, 8, .16);
+  --pur: #d97706;
+  --pur2: #fbbf24;
+  --pur-bg: rgba(217, 119, 6, .18);
+  --ros: #f43f5e;
+  --ros2: #fda4af;
+  --ros-bg: rgba(244, 63, 94, .16);
   --hdr: rgba(19, 16, 10, .95);
+  --shd: 0 8px 22px rgba(0, 0, 0, .45);
+  --svg-op: .36;
+  --svg-pull: #fcd34d;
+  --svg-l1-f: #b45309;
+  --svg-l1-s: #fbbf24;
+  --svg-l1-t: #fef9ee;
+  --svg-l1-sub: #fde68a;
+  --svg-l2-f: #0e7490;
+  --svg-l2-s: #22d3ee;
+  --svg-l2-t: #ecfeff;
+  --svg-l2-sub: #67e8f9;
+  --svg-l3-f: #047857;
+  --svg-l3-s: #34d399;
+  --svg-l3-t: #ecfdf5;
+  --svg-l3-sub: #6ee7b7;
 }
 
 body[data-theme="high-contrast"] {
@@ -127,6 +150,7 @@ body[data-theme="high-contrast"] {
   --pur2: #581c87;
   --pur-bg: rgba(107, 33, 168, .14);
   --ros: #b91c1c;
+  --ros2: #991b1b;
   --ros-bg: rgba(185, 28, 28, .14);
   --hdr: rgba(255, 255, 255, .98);
   --shd: 0 4px 12px rgba(2, 6, 23, .12);
@@ -310,8 +334,8 @@ header {
   max-width: 820px;
   margin: 9px auto 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px
 }
 
 .nav-tab {
@@ -319,13 +343,14 @@ header {
   border: 1.5px solid var(--bdr);
   color: var(--mut);
   border-radius: 11px;
-  padding: 8px 10px;
-  font-size: 12.5px;
+  padding: 8px 6px;
+  font-size: 12px;
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px
+  gap: 5px;
+  white-space: nowrap
 }
 
 .nav-tab.act {
@@ -423,6 +448,12 @@ header {
   border-radius: 10px;
   font-size: 11.5px;
   font-weight: 700
+}
+
+.btn-sec.on {
+  background: var(--amb-bg);
+  border-color: var(--amb);
+  color: var(--amb2)
 }
 
 .btn-cy {
@@ -561,6 +592,32 @@ main {
   .save-grid {
     grid-template-columns: 1fr 1fr
   }
+}
+
+/* Inventory Roll Assignment Banner in Optimizer */
+.inv-assign-bar {
+  background: var(--inner);
+  border: 1px solid var(--bdr2);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px
+}
+
+.inv-assign-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px
+}
+
+.inv-assign-row select {
+  max-width: 340px;
+  font-size: 12.5px;
+  padding: 7px 9px
 }
 
 /* Pills & Rolls */
@@ -1272,7 +1329,7 @@ main {
 
 .jobs-filter-row input {
   flex: 1;
-  min-width: 200px
+  min-width: 190px
 }
 
 .jobs-list {
@@ -1372,6 +1429,145 @@ main {
   color: var(--mut)
 }
 
+/* Inventory Page Cards, Grouping & Progress Bars */
+.inv-low-banner {
+  background: var(--ros-bg);
+  border: 1px solid var(--ros);
+  color: var(--ros2);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px
+}
+
+.inv-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px
+}
+
+.inv-film-sec {
+  background: var(--inner);
+  border: 1px solid var(--bdr2);
+  border-radius: 15px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px
+}
+
+.inv-film-hdr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--bdr)
+}
+
+.inv-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 9px
+}
+
+@media(min-width:580px) {
+  .inv-grid {
+    grid-template-columns: repeat(2, 1fr)
+  }
+}
+
+.inv-card {
+  background: var(--card);
+  border: 1.5px solid var(--bdr);
+  border-radius: 13px;
+  padding: 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color .15s, transform .1s
+}
+
+.inv-card:hover {
+  border-color: var(--amb)
+}
+
+.inv-card:active {
+  transform: scale(.99)
+}
+
+.inv-card.low {
+  border-color: var(--ros);
+  background: linear-gradient(180deg, var(--ros-bg), var(--card) 55%)
+}
+
+.inv-card.empty {
+  opacity: .55
+}
+
+.inv-w-pill {
+  font-size: 13px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--amb-bg);
+  color: var(--amb2);
+  border: 1px solid rgba(245, 158, 11, .35)
+}
+
+.inv-low-bdg {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--ros);
+  color: #fff;
+  text-transform: uppercase
+}
+
+.inv-ok-bdg {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--em-bg);
+  color: var(--em2);
+  text-transform: uppercase
+}
+
+.prog-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--inner);
+  border: 1px solid var(--bdr);
+  overflow: hidden
+}
+
+.prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--em);
+  transition: width .2s
+}
+
+.prog-fill.low {
+  background: var(--ros)
+}
+
+.prog-fill.mid {
+  background: var(--amb)
+}
+
+/* Modals & Tables */
 .modal-backdrop {
   position: fixed;
   inset: 0;
