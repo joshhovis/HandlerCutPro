@@ -1394,6 +1394,15 @@ main {
 }
 
 /* Jobs Page Cards & Cut Sheet Modal */
+.jobs-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap
+}
+
 .cal-box {
   background: var(--inner);
   border: 1.5px solid var(--bdr2);
@@ -1466,7 +1475,17 @@ main {
 
 .cal-num {
   font-size: 12px;
-  font-weight: 800
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1
+}
+
+.cal-mo-sub {
+  font-size: 8px;
+  color: var(--amb2);
+  margin-top: 1px
 }
 
 .cal-dots {
@@ -1492,14 +1511,30 @@ main {
   background: var(--em2)
 }
 
+.cal-day-panel {
+  background: var(--inner);
+  border: 1px solid var(--bdr);
+  border-radius: 13px;
+  padding: 12px
+}
+
+.sched-scroll-box {
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 2px
+}
+
+.sched-dir-note {
+  font-size: 10.5px;
+  color: var(--dim);
+  text-align: center;
+  padding: 4px 0 8px
+}
+
 .sched-day-grp {
   border-top: 1px solid var(--bdr);
   padding-top: 10px;
-  margin-bottom: 4px
-}
-
-.sched-day-grp.sel-day .sched-day-hdr {
-  color: var(--amb2)
+  margin-bottom: 6px
 }
 
 .sched-day-hdr {

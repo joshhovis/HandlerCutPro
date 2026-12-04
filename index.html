@@ -39,16 +39,14 @@
       <div class="hdr-act">
         <button type="button" id="btn-palette" class="btn-ico" title="Theme Picker">🎨</button>
         <button type="button" id="btn-theme" class="btn-ico" title="Toggle Light/Dark Mode">☀️</button>
-        <button type="button" id="btn-demo" class="btn-sec">Demo Job</button>
+        <!-- <button type="button" id="btn-demo" class="btn-sec">Demo Job</button> -->
       </div>
     </div>
 
     <nav class="nav-bar" aria-label="Primary Views">
       <button type="button" data-view="optimizer" class="nav-tab act">✂️ Optimizer</button>
-      <button type="button" data-view="jobs" class="nav-tab">📋 Jobs <span id="jobs-badge"
-          class="nav-cnt mono">0</span></button>
-      <button type="button" data-view="inventory" class="nav-tab">📦 Inventory <span id="inv-badge"
-          class="nav-cnt mono">0</span></button>
+      <button type="button" data-view="jobs" class="nav-tab">📋 Jobs</button>
+      <button type="button" data-view="inventory" class="nav-tab">📦 Inventory</button>
     </nav>
 
     <div id="shop-bar" class="shop-bar hidden">
@@ -238,6 +236,13 @@
           <button type="button" id="btn-new-job" class="btn-cy">+ New Blank Job</button>
         </div>
       </div>
+      <div class="jobs-toolbar">
+        <div class="pill-grp">
+          <button type="button" id="btn-jobs-cal" class="pill mono on-cy">📅 Calendar</button>
+          <button type="button" id="btn-jobs-list" class="pill mono">☰ List</button>
+        </div>
+        <button type="button" id="btn-cal-today" class="btn-sec" style="white-space:nowrap">Today</button>
+      </div>
       <div class="jobs-filter-row">
         <input type="text" id="jobs-search" placeholder="Search by film, customer, address, or date...">
         <select id="jobs-status-filter" style="max-width:155px">
@@ -246,10 +251,9 @@
           <option value="in_progress">In Progress</option>
           <option value="draft">Scheduled / Draft</option>
         </select>
-        <button type="button" id="btn-cal-today" class="btn-sec" style="white-space:nowrap">Today</button>
       </div>
       <div id="jobs-cal-wrap" class="jobs-cal-wrap"></div>
-      <div id="jobs-list" class="jobs-list"></div>
+      <div id="jobs-list" class="jobs-list hidden"></div>
     </section>
   </main>
 

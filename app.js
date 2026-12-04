@@ -335,12 +335,18 @@
 
   function getAssignedRollsForFilm(film) {
     const key = (film || 'Standard Film').trim() || 'Standard Film';
-    const ids = Array.isArray(S.assignedRollsByFilm[key]) ? S.assignedRollsByFilm[key] : [];
+    if (!S.assignedRollsByFilm || typeof S.assignedRollsByFilm !== 'object') {
+      S.assignedRollsByFilm = {};
+    }
+    const invArr = Array.isArray(S.inventory) ? S.inventory : [];
+    const rawIds = S.assignedRollsByFilm[key];
+    const ids = Array.isArray(rawIds) ? rawIds : (typeof rawIds === 'string' && rawIds ? [rawIds] : []);
     const valid = ids
-      .map(id => S.inventory.find(r => r.id === id && r.film.toLowerCase() === key.toLowerCase() && r.remainingFt > 0))
+      .map(id => invArr.find(r => r && r.id === id && String(r.film || '').toLowerCase() === key.toLowerCase() && (Number(r.remainingFt) || 0) > 0))
       .filter(Boolean);
     if (valid.length !== ids.length) {
-      S.assignedRollsByFilm[key] = valid.map(r => r.id);
+      if (valid.length) S.assignedRollsByFilm[key] = valid.map(r => r.id);
+      else delete S.assignedRollsByFilm[key];
     }
     return valid;
   }
@@ -369,13 +375,14 @@
   }
 
   function syncNavBadges() {
+    const jobsArr = Array.isArray(S.jobs) ? S.jobs : [];
     const jEl = $('jobs-badge');
-    if (jEl) jEl.textContent = S.jobs.length;
+    if (jEl) jEl.textContent = jobsArr.length;
     const iEl = $('inv-badge');
-    if (iEl) iEl.textContent = S.inventory.length;
+    if (iEl) iEl.textContent = Array.isArray(S.inventory) ? S.inventory.length : 0;
     const pill = $('active-job-pill');
     if (!pill) return;
-    const activeJob = S.activeJobId ? S.jobs.find(j => j.id === S.activeJobId) : null;
+    const activeJob = S.activeJobId ? jobsArr.find(j => j && j.id === S.activeJobId) : null;
     if (activeJob) {
       pill.textContent = `Editing: ${activeJob.name}`;
       pill.classList.remove('hidden');
@@ -700,9 +707,11 @@
     return 'In Progress';
   }
 
+  let jobsViewMode = 'calendar';
   let calYear = new Date().getFullYear();
   let calMonth = new Date().getMonth();
   let selectedCalDayKey = null;
+  let weekAnchorTs = Date.now();
 
   function toDayKey(ts) {
     const d = new Date(ts || Date.now());
@@ -727,10 +736,12 @@
   }
 
   function getFilteredChronologicalJobs() {
+    const jobsArr = Array.isArray(S.jobs) ? S.jobs : [];
     const q = ($('jobs-search').value || '').trim().toLowerCase();
     const stFilter = $('jobs-status-filter').value;
 
-    const filtered = S.jobs.filter(j => {
+    const filtered = jobsArr.filter(j => {
+      if (!j) return false;
       if (stFilter !== 'all' && j.status !== stFilter) return false;
       if (!q) return true;
       const dk = getJobDayKey(j);
@@ -760,7 +771,7 @@
     </div>`;
   }
 
-  function renderJobsCalendar(jobs, byDay) {
+  function renderFullMonthCalendar(byDay) {
     const wrap = $('jobs-cal-wrap');
     if (!wrap) return;
 
@@ -771,7 +782,7 @@
     const todayKey = toDayKey(Date.now());
 
     if (!selectedCalDayKey) {
-      selectedCalDayKey = byDay.has(todayKey) ? todayKey : (jobs.length ? getJobDayKey(jobs[jobs.length - 1]) : todayKey);
+      selectedCalDayKey = byDay.has(todayKey) ? todayKey : ([...byDay.keys()][0] || todayKey);
     }
 
     let cells = '';
@@ -791,6 +802,17 @@
       </button>`;
     }
 
+    const dayOnlyJobs = byDay.get(selectedCalDayKey) || [];
+    const dayPanelHtml = `
+    <div class="cal-day-panel">
+      <div class="sec-hdr" style="margin-bottom:8px">
+        <div class="sec-ttl mono">Jobs on ${esc(formatDayHeading(selectedCalDayKey))} (${dayOnlyJobs.length})</div>
+      </div>
+      ${dayOnlyJobs.length
+        ? `<div class="jobs-list">${dayOnlyJobs.map(renderScheduleRowHtml).join('')}</div>`
+        : `<div style="text-align:center;padding:16px;border-radius:10px;background:var(--card);border:1px solid var(--bdr);color:var(--dim);font-size:12.5px">No jobs on this day.</div>`}
+    </div>`;
+
     wrap.innerHTML = `
     <div class="cal-box">
       <div class="cal-hdr">
@@ -803,6 +825,7 @@
       </div>
       <div class="cal-grid">${cells}</div>
     </div>
+    ${dayPanelHtml}
   `;
 
     $('btn-cal-prev').onclick = () => {
@@ -817,13 +840,86 @@
     };
     wrap.querySelectorAll('[data-cal-day]').forEach(btn => {
       btn.onclick = () => {
-        const dk = btn.dataset.calDay;
-        selectedCalDayKey = dk;
-        const [yy, mm] = dk.split('-').map(Number);
-        if (yy && mm) { calYear = yy; calMonth = mm - 1; }
+        selectedCalDayKey = btn.dataset.calDay;
         renderJobsPage();
-        const targetGroup = document.querySelector(`[data-day-group="${dk}"]`);
-        if (targetGroup) targetGroup.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+    });
+  }
+
+  function renderTwoWeekList(jobs, byDay) {
+    const listEl = $('jobs-list');
+    if (!listEl) return;
+
+    const anchor = new Date(weekAnchorTs);
+    anchor.setHours(0, 0, 0, 0);
+    const weekStart = new Date(anchor);
+    weekStart.setDate(anchor.getDate() - anchor.getDay());
+    const todayKey = toDayKey(Date.now());
+    const rangeEnd = new Date(weekStart);
+    rangeEnd.setDate(weekStart.getDate() + 13);
+    const rangeLabel = `${weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${rangeEnd.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+
+    let twoWeekCells = '';
+    for (let i = 0; i < 14; i++) {
+      const dt = new Date(weekStart);
+      dt.setDate(weekStart.getDate() + i);
+      const dk = toDayKey(dt.getTime());
+      const dayJobs = byDay.get(dk) || [];
+      const isTod = dk === todayKey;
+      const isFirstOfMonth = dt.getDate() === 1;
+      const dayNumText = isFirstOfMonth ? `${dt.getDate()}<span class="cal-mo-sub">${dt.toLocaleDateString(undefined, { month: 'short' }).toUpperCase()}</span>` : `${dt.getDate()}`;
+      const dots = dayJobs.length ? `<div class="cal-dots">${dayJobs.slice(0, 3).map(() => `<span class="cal-dot"></span>`).join('')}</div>` : '';
+      twoWeekCells += `
+      <button type="button" data-wk-day="${dk}" class="cal-cell ${dayJobs.length ? 'has-jobs' : ''} ${isTod ? 'today' : ''}">
+        <span class="cal-num mono">${dayNumText}</span>
+        ${dots}
+      </button>`;
+    }
+
+    const sortedDays = [...byDay.keys()].sort((a, b) => a.localeCompare(b));
+    const timelineHtml = sortedDays.length
+      ? sortedDays.map(dk => `
+      <div class="sched-day-grp" data-day-group="${esc(dk)}">
+        <div class="sched-day-hdr mono">${esc(formatDayHeading(dk))}</div>
+        <div class="sched-day-rows">${byDay.get(dk).map(renderScheduleRowHtml).join('')}</div>
+      </div>`).join('')
+      : `<div style="text-align:center;padding:18px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs yet.</div>`;
+
+    listEl.innerHTML = `
+    <div class="cal-box">
+      <div class="cal-hdr">
+        <button type="button" id="btn-wk-prev" class="btn-sec">← 2 Wks</button>
+        <div class="cal-title mono">${esc(rangeLabel)}</div>
+        <button type="button" id="btn-wk-next" class="btn-sec">2 Wks →</button>
+      </div>
+      <div class="cal-dow mono">
+        <div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div>
+      </div>
+      <div class="cal-grid">${twoWeekCells}</div>
+    </div>
+    <div class="sched-scroll-box">
+      <div class="sched-dir-note mono">↑ Scroll up for older/past jobs • Scroll down for newer/future jobs ↓</div>
+      ${timelineHtml}
+    </div>
+  `;
+
+    $('btn-wk-prev').onclick = () => {
+      weekAnchorTs -= 14 * 86400000;
+      renderJobsPage();
+    };
+    $('btn-wk-next').onclick = () => {
+      weekAnchorTs += 14 * 86400000;
+      renderJobsPage();
+    };
+    listEl.querySelectorAll('[data-wk-day]').forEach(btn => {
+      btn.onclick = () => {
+        const dk = btn.dataset.wkDay;
+        const targetGroup = listEl.querySelector(`[data-day-group="${dk}"]`);
+        if (targetGroup) {
+          targetGroup.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          toast(`No jobs logged on ${formatDayHeading(dk)}`);
+        }
       };
     });
   }
@@ -832,6 +928,13 @@
     syncNavBadges();
     const listEl = $('jobs-list');
     const calWrap = $('jobs-cal-wrap');
+    const isCal = jobsViewMode === 'calendar';
+
+    if ($('btn-jobs-cal')) $('btn-jobs-cal').className = 'pill mono' + (isCal ? ' on-cy' : '');
+    if ($('btn-jobs-list')) $('btn-jobs-list').className = 'pill mono' + (!isCal ? ' on-cy' : '');
+    if (calWrap) calWrap.classList.toggle('hidden', !isCal);
+    if (listEl) listEl.classList.toggle('hidden', isCal);
+
     const jobs = getFilteredChronologicalJobs();
     const byDay = new Map();
     jobs.forEach(j => {
@@ -840,27 +943,11 @@
       byDay.get(dk).push(j);
     });
 
-    renderJobsCalendar(jobs, byDay);
-
-    if (!S.jobs.length) {
-      listEl.innerHTML = `<div style="text-align:center;padding:24px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs yet. Tap <strong>💾 Save Job</strong> on a cut list to log a job on any date (past or future).</div>`;
-      return;
+    if (isCal) {
+      renderFullMonthCalendar(byDay);
+    } else {
+      renderTwoWeekList(jobs, byDay);
     }
-    if (!jobs.length) {
-      listEl.innerHTML = `<div style="text-align:center;padding:20px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No jobs match your current search or filter.</div>`;
-      return;
-    }
-
-    const sortedDays = [...byDay.keys()].sort((a, b) => a.localeCompare(b));
-    listEl.innerHTML = sortedDays.map(dk => {
-      const dayJobs = byDay.get(dk);
-      const isSel = dk === selectedCalDayKey;
-      return `
-      <div class="sched-day-grp ${isSel ? 'sel-day' : ''}" data-day-group="${esc(dk)}">
-        <div class="sched-day-hdr mono">${esc(formatDayHeading(dk))}</div>
-        <div class="sched-day-rows">${dayJobs.map(renderScheduleRowHtml).join('')}</div>
-      </div>`;
-    }).join('');
   }
 
   function openJobModal(jobId) {
@@ -914,7 +1001,39 @@
       </table>
     </div>`).join('');
 
+    const curJobDate = getJobDayKey(job);
+    const curJobTime = job.jobTime || '09:00';
+
     $('jm-body').innerHTML = `
+    <div class="cs-group">
+      <div class="sec-ttl mono">Schedule Date, Time &amp; Status</div>
+      <div class="save-grid">
+        <div>
+          <span class="m-lbl mono" style="text-align:left">Job Date</span>
+          <input type="date" id="jm-edit-date" value="${esc(curJobDate)}">
+        </div>
+        <div>
+          <span class="m-lbl mono" style="text-align:left">Start Time</span>
+          <input type="time" id="jm-edit-time" value="${esc(curJobTime)}">
+        </div>
+        <div>
+          <span class="m-lbl mono" style="text-align:left">Customer / Client</span>
+          <input type="text" id="jm-edit-client" value="${esc(job.client || '')}" placeholder="Optional customer name">
+        </div>
+        <div>
+          <span class="m-lbl mono" style="text-align:left">Status</span>
+          <select id="jm-edit-status">
+            <option value="completed" ${job.status === 'completed' ? 'selected' : ''}>Completed</option>
+            <option value="in_progress" ${job.status === 'in_progress' ? 'selected' : ''}>In Progress</option>
+            <option value="draft" ${job.status === 'draft' ? 'selected' : ''}>Scheduled / Draft</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:6px">
+        <button type="button" id="btn-jm-save-meta" class="btn-sec">Save Schedule Changes</button>
+      </div>
+    </div>
+
     <div class="kpi-grid mono" style="margin-top:0">
       <div class="kpi"><span style="font-size:9px;color:var(--dim)">PANES</span><strong style="font-size:14px">${sum.paneCount || 0}</strong></div>
       <div class="kpi"><span style="font-size:9px;color:var(--dim)">NET GLASS</span><strong style="font-size:14px;color:var(--cy2)">${sum.netSqFt || 0} sf</strong></div>
@@ -926,6 +1045,22 @@
     ${breakdownHtml}
     ${cutSheetHtml}
   `;
+
+    $('btn-jm-save-meta').onclick = () => {
+      const edDate = $('jm-edit-date').value || curJobDate;
+      const edTime = $('jm-edit-time').value || curJobTime;
+      const edClient = $('jm-edit-client').value.trim();
+      const edStatus = $('jm-edit-status').value;
+      job.jobDate = edDate;
+      job.jobTime = edTime;
+      job.client = edClient;
+      job.status = edStatus;
+      job.updatedAt = parseJobTimestamp(edDate, edTime, job.updatedAt);
+      saveState();
+      renderJobsPage();
+      openJobModal(job.id);
+      toast(`Updated schedule for "${job.name}"`);
+    };
 
     $('job-modal').classList.remove('hidden');
   }
@@ -1941,15 +2076,22 @@
       toast('Started new blank job');
     };
 
+    if ($('btn-jobs-cal')) $('btn-jobs-cal').onclick = () => { jobsViewMode = 'calendar'; renderJobsPage(); };
+    if ($('btn-jobs-list')) $('btn-jobs-list').onclick = () => { jobsViewMode = 'list'; renderJobsPage(); };
     if ($('btn-cal-today')) $('btn-cal-today').onclick = () => {
       const now = new Date();
       calYear = now.getFullYear();
       calMonth = now.getMonth();
       selectedCalDayKey = toDayKey(now.getTime());
+      weekAnchorTs = now.getTime();
       renderJobsPage();
     };
     $('jobs-search').oninput = () => renderJobsPage();
     $('jobs-status-filter').onchange = () => renderJobsPage();
+    $('jobs-cal-wrap').onclick = e => {
+      const card = e.target.closest('[data-open-job]');
+      if (card) openJobModal(card.dataset.openJob);
+    };
     $('jobs-list').onclick = e => {
       const card = e.target.closest('[data-open-job]');
       if (card) openJobModal(card.dataset.openJob);
@@ -2014,7 +2156,7 @@
     $('btn-shop-clr').onclick = () => saveShop('');
     $('shop-in').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveShop($('shop-in').value); } };
 
-    $('btn-demo').onclick = () => {
+    if ($('btn-demo')) $('btn-demo').onclick = () => {
       S.wins = [
         { id: uid++, film: 'Blackout', room: 'Front Windows', qty: 2, w: 12, h: 20 },
         { id: uid++, film: 'Blackout', room: 'Side Glass', qty: 4, w: 10, h: 18 },
