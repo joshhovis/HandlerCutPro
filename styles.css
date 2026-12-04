@@ -1394,21 +1394,12 @@ main {
 }
 
 /* Jobs Page Cards & Cut Sheet Modal */
-.jobs-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  flex-wrap: wrap
-}
-
 .cal-box {
   background: var(--inner);
   border: 1.5px solid var(--bdr2);
   border-radius: 14px;
   padding: 12px;
-  margin-bottom: 10px
+  margin-bottom: 12px
 }
 
 .cal-hdr {
@@ -1429,31 +1420,30 @@ main {
   grid-template-columns: repeat(7, 1fr);
   gap: 4px;
   text-align: center;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
-  color: var(--dim);
-  margin-bottom: 6px;
-  text-transform: uppercase
+  color: var(--mut);
+  margin-bottom: 6px
 }
 
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 5px
+  gap: 4px
 }
 
 .cal-cell {
-  min-height: 68px;
+  min-height: 44px;
   background: var(--card);
   border: 1.5px solid var(--bdr);
-  border-radius: 10px;
-  padding: 5px;
-  text-align: left;
+  border-radius: 9px;
+  padding: 4px 2px;
   color: var(--txt);
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  align-items: stretch
+  align-items: center;
+  justify-content: center;
+  gap: 3px
 }
 
 .cal-cell.empty {
@@ -1462,12 +1452,11 @@ main {
   cursor: default
 }
 
-.cal-cell.has-jobs {
-  border-color: var(--cy)
-}
-
 .cal-cell.today .cal-num {
-  color: var(--amb2)
+  background: var(--cy);
+  color: #08101e;
+  border-radius: 999px;
+  padding: 1px 6px
 }
 
 .cal-cell.sel {
@@ -1476,49 +1465,105 @@ main {
 }
 
 .cal-num {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800
 }
 
-.cal-events {
+.cal-dots {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  overflow: hidden
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap
 }
 
-.cal-mini {
-  font-size: 9.5px;
-  font-weight: 700;
-  padding: 1px 4px;
-  border-radius: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  background: var(--cy-bg);
-  color: var(--cy2)
+.cal-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cy2)
 }
 
-.cal-mini.st-in_progress {
-  background: var(--amb-bg);
+.cal-dot.st-in_progress {
+  background: var(--amb2)
+}
+
+.cal-dot.st-completed {
+  background: var(--em2)
+}
+
+.sched-day-grp {
+  border-top: 1px solid var(--bdr);
+  padding-top: 10px;
+  margin-bottom: 4px
+}
+
+.sched-day-grp.sel-day .sched-day-hdr {
   color: var(--amb2)
 }
 
-.cal-mini.st-completed {
-  background: var(--em-bg);
-  color: var(--em2)
+.sched-day-hdr {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--mut);
+  margin-bottom: 8px;
+  padding: 0 2px
 }
 
-.cal-more {
-  font-size: 9px;
-  color: var(--mut)
+.sched-day-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px
 }
 
-.cal-day-panel {
+.sched-row {
   background: var(--inner);
   border: 1px solid var(--bdr);
-  border-radius: 13px;
-  padding: 12px
+  border-radius: 12px;
+  padding: 11px 12px;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 68px 1fr auto;
+  gap: 10px;
+  align-items: start;
+  transition: border-color .15s
+}
+
+.sched-row:hover {
+  border-color: var(--amb)
+}
+
+.sched-time {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--mut);
+  line-height: 1.35
+}
+
+.sched-time span {
+  display: block;
+  font-size: 10.5px;
+  color: var(--dim);
+  margin-top: 2px
+}
+
+.sched-main {
+  border-left: 2px solid var(--bdr2);
+  padding-left: 10px;
+  min-width: 0
+}
+
+.sched-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--txt)
+}
+
+.sched-sub {
+  font-size: 12.5px;
+  color: var(--mut);
+  margin-top: 2px;
+  word-break: break-word
 }
 
 .jobs-filter-row {

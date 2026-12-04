@@ -199,17 +199,50 @@
     };
   }
 
-  function createSavedJob(name, location = '', status = 'in_progress', notes = '', existingId = null) {
+  function parseJobTimestamp(jobDateStr, jobTimeStr, fallbackTs) {
+    if (jobDateStr) {
+      const parts = jobDateStr.split('-').map(Number);
+      if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+        let hr = 9, mn = 0;
+        if (jobTimeStr && jobTimeStr.includes(':')) {
+          const tp = jobTimeStr.split(':').map(Number);
+          if (!isNaN(tp[0])) hr = tp[0];
+          if (!isNaN(tp[1])) mn = tp[1];
+        }
+        const dt = new Date(parts[0], parts[1] - 1, parts[2], hr, mn, 0, 0);
+        if (!isNaN(dt.getTime())) return dt.getTime();
+      }
+    }
+    return fallbackTs || Date.now();
+  }
+
+  function formatTime12(timeStr) {
+    if (!timeStr || !timeStr.includes(':')) return '';
+    const [hRaw, mRaw] = timeStr.split(':').map(Number);
+    if (isNaN(hRaw) || isNaN(mRaw)) return '';
+    const ampm = hRaw >= 12 ? 'PM' : 'AM';
+    const h12 = hRaw % 12 === 0 ? 12 : hRaw % 12;
+    const mPad = String(mRaw).padStart(2, '0');
+    return `${h12}:${mPad} ${ampm}`;
+  }
+
+  function createSavedJob(name, location = '', status = 'in_progress', notes = '', existingId = null, client = '', jobDate = '', jobTime = '09:00') {
     const now = Date.now();
     const prev = existingId ? S.jobs.find(j => j.id === existingId) : null;
+    const chosenDate = (jobDate || '').trim() || (prev && prev.jobDate) || toDayKey(now);
+    const chosenTime = (jobTime || '').trim() || (prev && prev.jobTime) || '09:00';
+    const scheduledTs = parseJobTimestamp(chosenDate, chosenTime, prev ? prev.updatedAt : now);
     return {
       id: existingId || ('job_' + now),
       userId: null,
       name: (name || '').trim() || 'Untitled Job',
+      client: (client || '').trim(),
+      jobDate: chosenDate,
+      jobTime: chosenTime,
       location: (location || '').trim(),
       status: ['draft', 'in_progress', 'completed'].includes(status) ? status : 'in_progress',
       createdAt: prev ? prev.createdAt : now,
-      updatedAt: now,
+      updatedAt: scheduledTs,
       notes: (notes || '').trim(),
       bleed: S.bleed,
       trim: S.trim,
@@ -584,10 +617,15 @@
     const box = $('save-box');
     box.classList.remove('hidden');
     const existing = S.activeJobId ? S.jobs.find(j => j.id === S.activeJobId) : null;
+    const sum = computeJobSummary();
+    const defaultTitle = sum.filmTypes && sum.filmTypes.length ? sum.filmTypes.join(' + ') : '';
     $('save-box-ttl').textContent = existing ? `Update Saved Job: ${existing.name}` : 'Save Current Cut List to Jobs';
-    $('job-name-in').value = existing ? existing.name : '';
+    $('job-name-in').value = existing ? existing.name : defaultTitle;
+    if ($('job-client-in')) $('job-client-in').value = existing ? (existing.client || '') : '';
+    if ($('job-date-in')) $('job-date-in').value = existing ? (existing.jobDate || toDayKey(existing.updatedAt)) : toDayKey(Date.now());
+    if ($('job-time-in')) $('job-time-in').value = existing ? (existing.jobTime || '09:00') : '09:00';
     $('job-loc-in').value = existing ? (existing.location || '') : '';
-    $('job-status-in').value = existing ? (existing.status || 'in_progress') : 'in_progress';
+    $('job-status-in').value = existing ? (existing.status || 'completed') : 'completed';
     $('job-notes-in').value = existing ? (existing.notes || '') : '';
     $('btn-save-new').classList.toggle('hidden', !existing);
     $('job-name-in').focus();
@@ -596,12 +634,15 @@
   function commitSaveJob(asNewCopy = false) {
     if (!S.wins.length) return toast('Add measurements first');
     const name = $('job-name-in').value.trim();
-    if (!name) return toast('Enter a job name');
+    if (!name) return toast('Enter a job name or film summary');
+    const client = $('job-client-in') ? $('job-client-in').value.trim() : '';
+    const jobDate = $('job-date-in') ? $('job-date-in').value : toDayKey(Date.now());
+    const jobTime = $('job-time-in') ? $('job-time-in').value : '09:00';
     const loc = $('job-loc-in').value.trim();
     const status = $('job-status-in').value;
     const notes = $('job-notes-in').value.trim();
     const targetId = (!asNewCopy && S.activeJobId) ? S.activeJobId : null;
-    const job = createSavedJob(name, loc, status, notes, targetId);
+    const job = createSavedJob(name, loc, status, notes, targetId, client, jobDate, jobTime);
 
     if (targetId) {
       const idx = S.jobs.findIndex(j => j.id === targetId);
@@ -659,7 +700,6 @@
     return 'In Progress';
   }
 
-  let jobsMode = 'calendar';
   let calYear = new Date().getFullYear();
   let calMonth = new Date().getMonth();
   let selectedCalDayKey = null;
@@ -672,60 +712,57 @@
     return `${y}-${m}-${day}`;
   }
 
-  function getFilteredSortedJobs() {
+  function getJobDayKey(j) {
+    if (j && typeof j.jobDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.jobDate)) {
+      return j.jobDate;
+    }
+    return toDayKey(j.updatedAt || j.createdAt);
+  }
+
+  function formatDayHeading(dk) {
+    const [y, m, d] = dk.split('-').map(Number);
+    if (!y || !m || !d) return dk;
+    const dt = new Date(y, m - 1, d);
+    return dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+
+  function getFilteredChronologicalJobs() {
     const q = ($('jobs-search').value || '').trim().toLowerCase();
     const stFilter = $('jobs-status-filter').value;
-    const sortMode = $('jobs-sort') ? $('jobs-sort').value : 'date_desc';
 
     const filtered = S.jobs.filter(j => {
       if (stFilter !== 'all' && j.status !== stFilter) return false;
       if (!q) return true;
-      const hay = [j.name, j.location, j.notes, ...(j.summary?.filmTypes || [])].join(' ').toLowerCase();
+      const dk = getJobDayKey(j);
+      const hay = [j.name, j.client, j.location, j.notes, dk, ...(j.summary?.filmTypes || [])].join(' ').toLowerCase();
       return hay.includes(q);
     });
 
-    return [...filtered].sort((a, b) => {
-      if (sortMode === 'date_asc') return (a.updatedAt || 0) - (b.updatedAt || 0);
-      if (sortMode === 'name_asc') return String(a.name || '').localeCompare(String(b.name || ''));
-      if (sortMode === 'sqft_desc') return (b.summary?.netSqFt || 0) - (a.summary?.netSqFt || 0);
-      if (sortMode === 'status') return String(a.status || '').localeCompare(String(b.status || ''));
-      return (b.updatedAt || 0) - (a.updatedAt || 0);
-    });
+    return [...filtered].sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
   }
 
-  function renderJobCardHtml(j) {
+  function renderScheduleRowHtml(j) {
     const sum = j.summary || {};
-    const films = (sum.filmTypes || []).map(f => `<span class="f-chip mono">${esc(f)}</span>`).join('');
-    const locLine = j.location ? `📍 ${esc(j.location)}` : 'No location entered';
-    const pullText = sum.estimatedPullFt ? `${sum.estimatedPullFt} ft pull` : `${sum.netSqFt || 0} sq ft glass`;
+    const timeLbl = formatTime12(j.jobTime) || '9:00 AM';
+    const sfLbl = sum.netSqFt ? `${sum.netSqFt} sf` : `${sum.paneCount || 0}p`;
     return `
-    <div class="job-card" data-open-job="${esc(j.id)}">
-      <div class="job-top">
-        <div>
-          <div class="job-name">${esc(j.name)}</div>
-          <div class="job-loc">${locLine} • ${formatDateShort(j.updatedAt)}</div>
-        </div>
-        <span class="st-badge st-${esc(j.status || 'in_progress')} mono">${statusLabel(j.status)}</span>
+    <div class="sched-row" data-open-job="${esc(j.id)}">
+      <div class="sched-time mono">
+        <div>${esc(timeLbl)}</div>
+        <span>${esc(sfLbl)}</span>
       </div>
-      <div class="film-chips">${films || '<span class="f-chip mono">Standard Film</span>'}</div>
-      <div class="job-stats mono">
-        <span>Panes: <strong style="color:var(--txt)">${sum.paneCount || 0}</strong></span>
-        <span>Net Glass: <strong style="color:var(--cy2)">${sum.netSqFt || 0} sq ft</strong></span>
-        <span>Est. Film: <strong style="color:var(--amb2)">${pullText}</strong></span>
-        <span style="color:var(--em2);font-weight:800">Cut Sheet →</span>
+      <div class="sched-main">
+        <div class="sched-title">${esc(j.name)}</div>
+        ${j.client ? `<div class="sched-sub">${esc(j.client)}</div>` : ''}
+        ${j.location ? `<div class="sched-sub">${esc(j.location)}</div>` : `<div class="sched-sub" style="opacity:.65">No address entered</div>`}
       </div>
+      <span class="st-badge st-${esc(j.status || 'in_progress')} mono">${statusLabel(j.status)}</span>
     </div>`;
   }
 
-  function renderJobsCalendar(jobs) {
+  function renderJobsCalendar(jobs, byDay) {
     const wrap = $('jobs-cal-wrap');
     if (!wrap) return;
-    const byDay = new Map();
-    jobs.forEach(j => {
-      const dk = toDayKey(j.updatedAt || j.createdAt);
-      if (!byDay.has(dk)) byDay.set(dk, []);
-      byDay.get(dk).push(j);
-    });
 
     const firstDay = new Date(calYear, calMonth, 1);
     const startDow = firstDay.getDay();
@@ -734,7 +771,7 @@
     const todayKey = toDayKey(Date.now());
 
     if (!selectedCalDayKey) {
-      selectedCalDayKey = byDay.has(todayKey) ? todayKey : (jobs.length ? toDayKey(jobs[0].updatedAt || jobs[0].createdAt) : todayKey);
+      selectedCalDayKey = byDay.has(todayKey) ? todayKey : (jobs.length ? getJobDayKey(jobs[jobs.length - 1]) : todayKey);
     }
 
     let cells = '';
@@ -746,25 +783,13 @@
       const dayJobs = byDay.get(dk) || [];
       const isSel = dk === selectedCalDayKey;
       const isTod = dk === todayKey;
-      const dots = dayJobs.slice(0, 3).map(jj => `<div class="cal-mini st-${esc(jj.status || 'in_progress')}">${esc(jj.name)}</div>`).join('');
-      const more = dayJobs.length > 3 ? `<div class="cal-more mono">+${dayJobs.length - 3} more</div>` : '';
+      const dots = dayJobs.length ? `<div class="cal-dots">${dayJobs.slice(0, 4).map(jj => `<span class="cal-dot st-${esc(jj.status || 'in_progress')}"></span>`).join('')}</div>` : '';
       cells += `
       <button type="button" data-cal-day="${dk}" class="cal-cell ${dayJobs.length ? 'has-jobs' : ''} ${isSel ? 'sel' : ''} ${isTod ? 'today' : ''}">
         <span class="cal-num mono">${d}</span>
-        <div class="cal-events">${dots}${more}</div>
+        ${dots}
       </button>`;
     }
-
-    const selJobs = byDay.get(selectedCalDayKey) || [];
-    const selDetailHtml = `
-    <div class="cal-day-panel">
-      <div class="sec-hdr" style="margin-bottom:8px">
-        <div class="sec-ttl mono">Jobs on ${esc(selectedCalDayKey)} (${selJobs.length})</div>
-      </div>
-      ${selJobs.length
-        ? `<div class="jobs-list">${selJobs.map(renderJobCardHtml).join('')}</div>`
-        : `<div style="text-align:center;padding:14px;border-radius:10px;background:var(--card);border:1px solid var(--bdr);color:var(--dim);font-size:12.5px">No jobs on this date. Tap a highlighted date or switch to <strong>☰ List</strong> to see all jobs.</div>`}
-    </div>`;
 
     wrap.innerHTML = `
     <div class="cal-box">
@@ -774,11 +799,10 @@
         <button type="button" id="btn-cal-next" class="btn-sec">Next →</button>
       </div>
       <div class="cal-dow mono">
-        <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+        <div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div>
       </div>
       <div class="cal-grid">${cells}</div>
     </div>
-    ${selDetailHtml}
   `;
 
     $('btn-cal-prev').onclick = () => {
@@ -793,46 +817,50 @@
     };
     wrap.querySelectorAll('[data-cal-day]').forEach(btn => {
       btn.onclick = () => {
-        selectedCalDayKey = btn.dataset.calDay;
+        const dk = btn.dataset.calDay;
+        selectedCalDayKey = dk;
+        const [yy, mm] = dk.split('-').map(Number);
+        if (yy && mm) { calYear = yy; calMonth = mm - 1; }
         renderJobsPage();
+        const targetGroup = document.querySelector(`[data-day-group="${dk}"]`);
+        if (targetGroup) targetGroup.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       };
     });
-    wrap.onclick = e => {
-      const card = e.target.closest('[data-open-job]');
-      if (card) openJobModal(card.dataset.openJob);
-    };
   }
 
   function renderJobsPage() {
     syncNavBadges();
     const listEl = $('jobs-list');
     const calWrap = $('jobs-cal-wrap');
-    const isCal = jobsMode === 'calendar';
+    const jobs = getFilteredChronologicalJobs();
+    const byDay = new Map();
+    jobs.forEach(j => {
+      const dk = getJobDayKey(j);
+      if (!byDay.has(dk)) byDay.set(dk, []);
+      byDay.get(dk).push(j);
+    });
 
-    if ($('btn-jobs-cal')) $('btn-jobs-cal').className = 'pill mono' + (isCal ? ' on-cy' : '');
-    if ($('btn-jobs-list')) $('btn-jobs-list').className = 'pill mono' + (!isCal ? ' on-cy' : '');
-    if (calWrap) calWrap.classList.toggle('hidden', !isCal);
-    if (listEl) listEl.classList.toggle('hidden', isCal);
+    renderJobsCalendar(jobs, byDay);
 
     if (!S.jobs.length) {
-      const emptyMsg = `<div style="text-align:center;padding:24px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs yet. Build a cut list in <strong>Optimizer</strong> and tap <strong>💾 Save Job</strong> to store it here.</div>`;
-      if (calWrap) calWrap.innerHTML = emptyMsg;
-      if (listEl) listEl.innerHTML = emptyMsg;
+      listEl.innerHTML = `<div style="text-align:center;padding:24px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs yet. Tap <strong>💾 Save Job</strong> on a cut list to log a job on any date (past or future).</div>`;
       return;
     }
-
-    const jobs = getFilteredSortedJobs();
-    if (isCal) {
-      renderJobsCalendar(jobs);
-      return;
-    }
-
     if (!jobs.length) {
-      listEl.innerHTML = `<div style="text-align:center;padding:20px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No saved jobs match your current search or filter.</div>`;
+      listEl.innerHTML = `<div style="text-align:center;padding:20px;border-radius:12px;background:var(--inner);border:1px solid var(--bdr);color:var(--dim);font-size:13px">No jobs match your current search or filter.</div>`;
       return;
     }
 
-    listEl.innerHTML = jobs.map(renderJobCardHtml).join('');
+    const sortedDays = [...byDay.keys()].sort((a, b) => a.localeCompare(b));
+    listEl.innerHTML = sortedDays.map(dk => {
+      const dayJobs = byDay.get(dk);
+      const isSel = dk === selectedCalDayKey;
+      return `
+      <div class="sched-day-grp ${isSel ? 'sel-day' : ''}" data-day-group="${esc(dk)}">
+        <div class="sched-day-hdr mono">${esc(formatDayHeading(dk))}</div>
+        <div class="sched-day-rows">${dayJobs.map(renderScheduleRowHtml).join('')}</div>
+      </div>`;
+    }).join('');
   }
 
   function openJobModal(jobId) {
@@ -1913,9 +1941,13 @@
       toast('Started new blank job');
     };
 
-    if ($('btn-jobs-cal')) $('btn-jobs-cal').onclick = () => { jobsMode = 'calendar'; renderJobsPage(); };
-    if ($('btn-jobs-list')) $('btn-jobs-list').onclick = () => { jobsMode = 'list'; renderJobsPage(); };
-    if ($('jobs-sort')) $('jobs-sort').onchange = () => renderJobsPage();
+    if ($('btn-cal-today')) $('btn-cal-today').onclick = () => {
+      const now = new Date();
+      calYear = now.getFullYear();
+      calMonth = now.getMonth();
+      selectedCalDayKey = toDayKey(now.getTime());
+      renderJobsPage();
+    };
     $('jobs-search').oninput = () => renderJobsPage();
     $('jobs-status-filter').onchange = () => renderJobsPage();
     $('jobs-list').onclick = e => {

@@ -101,15 +101,38 @@
           <button type="button" id="btn-save-x" style="background:none;color:var(--mut);font-size:12px">Close ✕</button>
         </div>
         <div class="save-grid">
-          <input type="text" id="job-name-in" placeholder="Job Name (e.g. Smith Residence)" maxlength="60">
-          <input type="text" id="job-loc-in" placeholder="Location / Address (e.g. Charlotte, NC)" maxlength="80">
-          <select id="job-status-in">
-            <option value="in_progress">In Progress</option>
-            <option value="completed">Completed</option>
-            <option value="draft">Estimate / Draft</option>
-          </select>
-          <input type="text" id="job-notes-in" placeholder="Optional job notes (ladder, gate code, etc.)"
-            maxlength="140">
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Job / Film Summary *</span>
+            <input type="text" id="job-name-in" placeholder="e.g. Blend DR 17 / Ceramic 35" maxlength="60">
+          </div>
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Customer / Client Name</span>
+            <input type="text" id="job-client-in" placeholder="e.g. The Dogs Club / Leo Yates" maxlength="60">
+          </div>
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Job Date (Past or Future) *</span>
+            <input type="date" id="job-date-in">
+          </div>
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Start Time</span>
+            <input type="time" id="job-time-in" value="09:00">
+          </div>
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Location / Street Address</span>
+            <input type="text" id="job-loc-in" placeholder="e.g. 4090 Raleigh Street, Charlotte, NC" maxlength="90">
+          </div>
+          <div>
+            <span class="m-lbl mono" style="text-align:left">Status</span>
+            <select id="job-status-in">
+              <option value="completed">Completed</option>
+              <option value="in_progress">In Progress</option>
+              <option value="draft">Scheduled / Draft</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:8px">
+          <span class="m-lbl mono" style="text-align:left">Optional Job Notes</span>
+          <input type="text" id="job-notes-in" placeholder="Optional notes (ladder, access, etc.)" maxlength="140">
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:9px;flex-wrap:wrap">
           <button type="button" id="btn-save-new" class="btn-sec hidden">Save as New Copy</button>
@@ -215,30 +238,18 @@
           <button type="button" id="btn-new-job" class="btn-cy">+ New Blank Job</button>
         </div>
       </div>
-      <div class="jobs-toolbar">
-        <div class="pill-grp">
-          <button type="button" id="btn-jobs-cal" class="pill mono on-cy">📅 Calendar</button>
-          <button type="button" id="btn-jobs-list" class="pill mono">☰ List</button>
-        </div>
-        <select id="jobs-sort" style="max-width:175px">
-          <option value="date_desc">Sort: Newest First</option>
-          <option value="date_asc">Sort: Oldest First</option>
-          <option value="name_asc">Sort: Name (A–Z)</option>
-          <option value="sqft_desc">Sort: Most Glass (sq ft)</option>
-          <option value="status">Sort: Status</option>
-        </select>
-      </div>
       <div class="jobs-filter-row">
-        <input type="text" id="jobs-search" placeholder="Search by job name, location, or film type...">
+        <input type="text" id="jobs-search" placeholder="Search by film, customer, address, or date...">
         <select id="jobs-status-filter" style="max-width:155px">
           <option value="all">All Statuses</option>
-          <option value="in_progress">In Progress</option>
           <option value="completed">Completed</option>
-          <option value="draft">Draft</option>
+          <option value="in_progress">In Progress</option>
+          <option value="draft">Scheduled / Draft</option>
         </select>
+        <button type="button" id="btn-cal-today" class="btn-sec" style="white-space:nowrap">Today</button>
       </div>
       <div id="jobs-cal-wrap" class="jobs-cal-wrap"></div>
-      <div id="jobs-list" class="jobs-list hidden"></div>
+      <div id="jobs-list" class="jobs-list"></div>
     </section>
   </main>
 
