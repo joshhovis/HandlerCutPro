@@ -1316,10 +1316,13 @@
     let activeFilm = 'Standard Film';
     let lastRoom = 'Window';
     const out = [];
-    const rx = /(?:^|[\s\-–—:]+)(?:\(?(\d+)\)?\s*[xX*]?\s*)?(\d+(?:\.\d+)?)\s*[xX*×]\s*(\d+(?:\.\d+)?)(?:\s*\(?(\d+)\)?)?/;
+    const rx = /(?:^|[\s\-–—:]+)(?:\((\d+)\)\s*)?(\d+(?:\.\d+)?)\s*[xX*×]\s*(\d+(?:\.\d+)?)(?:\s*\((\d+)\))?(?:\s*[-–—]\s*\d+(?:\.\d+)?)?/;
 
     for (const ln of raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean)) {
-      const cl = ln.replace(/~?\d+(?:\.\d+)?\s*sq\s*ft/i, '').trim();
+      const cl = ln
+        .replace(/\s*[-–—]\s*~?\d+(?:\.\d+)?\s*(?:sq\s*ft|sf)?$/i, '')
+        .replace(/~?\d+(?:\.\d+)?\s*sq\s*ft/i, '')
+        .trim();
       const m = cl.match(rx);
       if (m) {
         const qty = parseInt(m[1] || m[4] || '1', 10);
@@ -1338,7 +1341,7 @@
           }
         }
       } else {
-        const isFilmHeader = /^(film\s*:|\[.+\]|[-–—]{2,}|black\s*film|white\s*frost|ceramic|blackout|dual\s*reflective|\bdr\b|evening\s*view|\bev\b|frost|security|decorative)/i.test(cl);
+        const isFilmHeader = /^(film\s*:|\[.+\]|[\-–—]{2,}|black\s*film|white\s*frost|ceramic|blackout|dual\s*reflective|\bdr\b|evening\s*view|\bev\b|frost|security|decorative)/i.test(cl);
         if (isFilmHeader || !out.length) {
           const norm = normalizeFilmName(cl);
           if (norm) {
